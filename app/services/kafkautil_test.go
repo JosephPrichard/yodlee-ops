@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"yodleeops/storage"
+	"yodleeops/storage/fakes"
 
 	"github.com/IBM/sarama"
 	saramaMocks "github.com/IBM/sarama/mocks"
@@ -21,18 +22,18 @@ type MockConsumers struct {
 	consumers []Consumer
 }
 
-func (c *MockConsumers) Consume(topic storage.Topic, key string, value any) {
+func (c *MockConsumers) SimulateConsume(topic storage.Topic, key string, value any) {
 	v, err := json.Marshal(value)
 	require.NoError(c.t, err)
 
-	session := &fakeSession{}
-	claim := &fakeClaim{
-		msgChan: make(chan *sarama.ConsumerMessage, 1),
+	session := &fakes.SaramaSession{}
+	claim := &fakes.SaramaClaim{
+		MsgChan: make(chan *sarama.ConsumerMessage, 1),
 	}
 
 	msg := &sarama.ConsumerMessage{Key: []byte(key), Value: v}
-	claim.msgChan <- msg
-	close(claim.msgChan)
+	claim.MsgChan <- msg
+	close(claim.MsgChan)
 
 	consumerIndex := slices.IndexFunc(c.consumers, func(consumer Consumer) bool { return consumer.Topic() == topic })
 

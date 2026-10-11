@@ -261,7 +261,7 @@ func TestConsumers(t *testing.T) {
 		if _, ok := test.value.([]DeleteRetry); !ok {
 			mockProducer.ExpectInputAndSucceed()
 		}
-		mockConsumers.Consume(test.topic, "p1", test.value)
+		mockConsumers.SimulateConsume(test.topic, "p1", test.value)
 	}
 
 	broadcastMessages := ConsumeMockProducer(t, mockProducer, len(WantBroadcastMsgs))
@@ -358,7 +358,7 @@ func TestConsumers_S3Errors(t *testing.T) {
 		// expect one message to be produced per `PutResult`
 		mockProducer.ExpectInputAndSucceed()
 
-		mockConsumers.Consume(test.topic, key, test.value)
+		mockConsumers.SimulateConsume(test.topic, key, test.value)
 	}
 
 	messages := ConsumeMockProducer(t, mockProducer, len(WantPutRetryMessages))
