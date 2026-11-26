@@ -29,7 +29,7 @@ go.work.sum
 envs
 
 # Generated sources
-app/openapi/sources
+app-go/openapi/sources
 
 *.ps1
 

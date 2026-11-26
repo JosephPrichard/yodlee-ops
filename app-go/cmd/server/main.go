@@ -6,7 +6,6 @@ import (
 	"log"
 	"log/slog"
 	"net/http"
-	"yodleeops/cmd"
 	"yodleeops/storage"
 
 	svc "yodleeops/services"
@@ -22,7 +21,7 @@ func main() {
 		slog.Warn("starting yodlee ops, failed to load .env file", "err", err)
 	}
 
-	cmd.InitLoggers(nil)
+	svc.InitLoggers(nil)
 
 	serverConfig := storage.NewConfig()
 	//serverConfig.IsLocal = true

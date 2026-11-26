@@ -1,0 +1,12 @@
+services:
+  localstack:
+    image: localstack/localstack:3.1
+    container_name: ops-itest-localstack
+    ports:
+      - "40566:4566"
+    environment:
+      SERVICES: s3
+      DEFAULT_REGION: us-east-1
+      DEBUG: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

@@ -1,4 +1,4 @@
-package cmd
+package svc
 
 import (
 	"context"
@@ -6,6 +6,10 @@ import (
 	"log/slog"
 	"os"
 )
+
+func init() {
+	InitLoggers(nil)
+}
 
 type TraceHandler struct {
 	slog.Handler

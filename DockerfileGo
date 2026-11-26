@@ -5,12 +5,12 @@ RUN apk add --no-cache make
 WORKDIR /sources
 
 # ---- Dependency Layer ----
-COPY ./app/go.mod ./app/go.sum ./app/Makefile ./
+COPY app-go/go.mod ./app-go/go.sum ./app-go/Makefile ./
 RUN go mod download
 RUN make install
 
 # ---- Source Layer ----
-COPY ./app .
+COPY app-go .
 RUN make
 RUN CGO_ENABLED=0 go build -trimpath -ldflags=-s -o /bin/app ./cmd/server
 

@@ -9,6 +9,12 @@ on:
       tf_working_dir:
         type: string
         required: true
+      app-path:
+        type: string
+        required: true
+      app-docker:
+        type: string
+        required: true
     secrets:
       AWS_ACCESS_KEY_ID:
         required: true
@@ -17,6 +23,8 @@ on:
 
 env:
   TF_WORKING_DIR: ${{ inputs.tf_working_dir }}
+  APP_PATH: ${{ inputs.app-path }}
+  APP_DOCKER: ${{ inputs.app-docker }}
   AWS_REGION: us-east-1
   TF_VERSION: 1.7.0
   ECR_REPOSITORY: development/yodlee-ops
@@ -38,15 +46,19 @@ jobs:
 
       - name: Install codegen prereqs with Make
         run: make install
-        working-directory: ./app
+        working-directory: ${{ env.APP_PATH }}
 
       - name: Generate sources with Make
         run: make
-        working-directory: ./app
+        working-directory: ${{ env.APP_PATH }}
+
+      - name: Run virtualized infra
+        run: docker compose -f ./docker-compose-test.yml up -d
+        working-directory: ${{ env.APP_PATH }}
 
       - name: Run tests with Make
         run: make tests
-        working-directory: ./app
+        working-directory: ${{ env.APP_PATH }}
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@0e613a0980cbf65ed5b322eb7a1e075d28913a83
@@ -64,8 +76,9 @@ jobs:
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}
+          DOCKER_FILE: ${{ env.APP_DOCKER }}
         run: |
-          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -f $DOCKER_FILE .
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
           echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> $GITHUB_OUTPUT
 
