@@ -12,7 +12,7 @@ func (b Topic) String() string {
 
 type Bucket string
 
-func (b Bucket) String() *string {
+func (b Bucket) StringPtr() *string {
 	return aws.String(string(b))
 }
 

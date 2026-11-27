@@ -2,6 +2,7 @@ package svc
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -283,7 +284,8 @@ func IngestDeleteRetries(ctx Context, deleteRetries []DeleteRetry) []DeleteResul
 		}
 	}
 
-	slog.InfoContext(ctx, "deleting prefixes for delete retries", "prefixes", prefixes)
+	// fmt.Sprintf is required to format the map properly for logs
+	slog.InfoContext(ctx, "deleting prefixes for delete retries", "prefixes", fmt.Sprintf("%+v", prefixes))
 
 	for prefix := range prefixes {
 		deletes.DeleteList(prefix.Bucket, ListObjectsByPrefix(ctx, prefix.Bucket, prefix.Value))
@@ -314,7 +316,7 @@ func PutObjects[Input any](ctx Context, bucket infra.Bucket, inputObjects []PutI
 		}
 		wg.Go(func() {
 			_, err := ctx.S3Client.PutObject(ctx, &s3.PutObjectInput{
-				Bucket: bucket.String(),
+				Bucket: bucket.StringPtr(),
 				Key:    aws.String(object.Key),
 				Body:   bytes.NewReader(body),
 			})
@@ -572,7 +574,7 @@ func ListObjectsByPrefix(ctx Context, bucket infra.Bucket, prefix string) chan L
 		defer close(resultsChan)
 
 		paginator := s3.NewListObjectsV2Paginator(ctx.S3Client, &s3.ListObjectsV2Input{
-			Bucket:  bucket.String(),
+			Bucket:  bucket.StringPtr(),
 			Prefix:  aws.String(prefix),
 			MaxKeys: ctx.S3Client.PaginationLen,
 		})
@@ -626,7 +628,7 @@ func DeleteObjects(ctx Context, bucket infra.Bucket, keys []string) DeleteResult
 	}
 
 	_, err := ctx.S3Client.DeleteObjects(ctx, &s3.DeleteObjectsInput{
-		Bucket: bucket.String(),
+		Bucket: bucket.StringPtr(),
 		Delete: &s3types.Delete{Objects: objectIDs},
 	})
 	if err != nil {

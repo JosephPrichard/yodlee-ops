@@ -48,7 +48,7 @@ func TestProduceDeleteErrors(t *testing.T) {
 		DeleteResult{Bucket: "Bucket", Prefix: "prefix"},
 	}
 
-	messages := AwaitMockProducer(t, mockProducer, len(wantMessages))
+	messages := ConsumeMockMessages(t, mockProducer, len(wantMessages))
 	assert.ElementsMatch(t, wantMessages, messages)
 }
 
@@ -104,6 +104,6 @@ func TestProducePutResults(t *testing.T) {
 		[]yodlee.DataExtractsProviderAccount{{LastUpdated: "2025-06-13", RequestId: "REQUEST", Id: 90}},
 	}
 
-	messages := AwaitMockProducer(t, mockProducer, len(wantMessages))
+	messages := ConsumeMockMessages(t, mockProducer, len(wantMessages))
 	testutil.Equal(t, wantMessages, messages, cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp"))
 }

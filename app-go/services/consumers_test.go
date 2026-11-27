@@ -20,35 +20,30 @@ import (
 )
 
 type consumersTestContext struct {
-	state         *State
-	itestProducer sarama.SyncProducer
-	mockProducer  *saramaMocks.AsyncProducer
+	state        *State
+	kafkaTest    *testutil.KafkaTest
+	mockProducer *saramaMocks.AsyncProducer
 }
 
 func (s *consumersTestContext) Close() {
 	s.state.Close()
-	s.itestProducer.Close()
+	s.kafkaTest.Close()
 }
 
 // setupConsumersTest sets up a modular (INTEGRATION) test for the consumer
 func setupConsumersTest(t *testing.T) consumersTestContext {
-	kafkaConfig := testutil.NewVirtualKafkaConfig(t)            // Virtualized Kafka
-	consumerConfig := testutil.NewVirtualKafkaConsumerConfig(t) // Virtualized Consumer
-	mockProducer := testutil.NewMockKafkaProducer(t)            // Mocked Kafka Producer
-	s3Client := testutil.NewVirtualS3Client(t)                  // Virtualized S3
+	kafkaTest := testutil.NewKafkaTest(t, infra.TopicList) // Virtualized Kafka
+
+	consumerConfig := testutil.NewTestKafkaConsumerConfig(t)                  // Virtualized Kafka Consumer
+	mockProducer := saramaMocks.NewAsyncProducer(t, testutil.TestKafkaConfig) // Mock Kafka Producer
+	s3Client := testutil.NewVirtualS3Client(t)                                // Virtualized S3
 
 	state := &State{S3Client: s3Client, FiMessageBroadcaster: &FiMessageBroadcaster{}, Producer: mockProducer}
+	StartConsumers(t.Context(), testutil.KafkaContBrokers, testutil.TestKafkaConfig, &consumerConfig, state)
 
-	StartConsumers(t.Context(), testutil.KafkaContBrokers, kafkaConfig, &consumerConfig, state)
+	kafkaTest.WaitConsumers(consumerConfig.Groups())
 
-	itestProducer, err := sarama.NewSyncProducer(testutil.KafkaContBrokers, nil)
-	if err != nil {
-		t.Fatalf("failed to create kafka producer: %v", err)
-	}
-
-	testutil.WaitConsumerGroupsStart(t, consumerConfig.Groups(), kafkaConfig)
-
-	return consumersTestContext{state: state, itestProducer: itestProducer, mockProducer: mockProducer}
+	return consumersTestContext{state: state, kafkaTest: kafkaTest, mockProducer: mockProducer}
 }
 
 var (
@@ -107,86 +102,86 @@ var (
 	}
 )
 
-func wantBroadcastMsgs() []any {
-	m := []any{
-		BroadcastInput[OpsProviderAccountRefresh, yodlee.DataExtractsProviderAccount]{
-			OriginTopic: infra.CnctRefreshTopic,
-			FiMessages: []OpsProviderAccountRefresh{
-				{
-					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic},
-					Data:         ProviderAccountRefresh,
-				},
+var wantBroadcastMsgs = []any{
+	BroadcastInput[OpsProviderAccountRefresh, yodlee.DataExtractsProviderAccount]{
+		OriginTopic: infra.CnctRefreshTopic,
+		FiMessages: []OpsProviderAccountRefresh{
+			{
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic},
+				Data:         ProviderAccountRefresh,
 			},
 		},
-		BroadcastInput[OpsAccountRefresh, yodlee.DataExtractsAccount]{
-			OriginTopic: infra.AcctRefreshTopic,
-			FiMessages: []OpsAccountRefresh{
-				{
-					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctRefreshTopic},
-					Data:         AccountRefresh,
-				},
+	},
+	BroadcastInput[OpsAccountRefresh, yodlee.DataExtractsAccount]{
+		OriginTopic: infra.AcctRefreshTopic,
+		FiMessages: []OpsAccountRefresh{
+			{
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctRefreshTopic},
+				Data:         AccountRefresh,
 			},
 		},
-		BroadcastInput[OpsHoldingRefresh, yodlee.DataExtractsHolding]{
-			OriginTopic: infra.HoldRefreshTopic,
-			FiMessages: []OpsHoldingRefresh{
-				{
-					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldRefreshTopic},
-					Data:         HoldingRefresh,
-				},
+	},
+	BroadcastInput[OpsHoldingRefresh, yodlee.DataExtractsHolding]{
+		OriginTopic: infra.HoldRefreshTopic,
+		FiMessages: []OpsHoldingRefresh{
+			{
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldRefreshTopic},
+				Data:         HoldingRefresh,
 			},
 		},
-		BroadcastInput[OpsTransactionRefresh, yodlee.DataExtractsTransaction]{
-			OriginTopic: infra.TxnRefreshTopic,
-			FiMessages: []OpsTransactionRefresh{
-				{
-					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnRefreshTopic},
-					Data:         TransactionRefresh,
-				},
+	},
+	BroadcastInput[OpsTransactionRefresh, yodlee.DataExtractsTransaction]{
+		OriginTopic: infra.TxnRefreshTopic,
+		FiMessages: []OpsTransactionRefresh{
+			{
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnRefreshTopic},
+				Data:         TransactionRefresh,
 			},
 		},
-		BroadcastInput[OpsProviderAccount, yodlee.ProviderAccount]{
-			OriginTopic: infra.CnctResponseTopic,
-			FiMessages: []OpsProviderAccount{
-				{
-					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctResponseTopic},
-					Data:         ProviderAccountResponse,
-				},
+	},
+	BroadcastInput[OpsProviderAccount, yodlee.ProviderAccount]{
+		OriginTopic: infra.CnctResponseTopic,
+		FiMessages: []OpsProviderAccount{
+			{
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctResponseTopic},
+				Data:         ProviderAccountResponse,
 			},
 		},
-		BroadcastInput[OpsAccount, yodlee.Account]{
-			OriginTopic: infra.AcctResponseTopic,
-			FiMessages: []OpsAccount{
-				{
-					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctResponseTopic},
-					Data:         AccountResponse,
-				},
+	},
+	BroadcastInput[OpsAccount, yodlee.Account]{
+		OriginTopic: infra.AcctResponseTopic,
+		FiMessages: []OpsAccount{
+			{
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctResponseTopic},
+				Data:         AccountResponse,
 			},
 		},
-		BroadcastInput[OpsHolding, yodlee.Holding]{
-			OriginTopic: infra.HoldResponseTopic,
-			FiMessages: []OpsHolding{
-				{
-					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldResponseTopic},
-					Data:         HoldingResponse,
-				},
+	},
+	BroadcastInput[OpsHolding, yodlee.Holding]{
+		OriginTopic: infra.HoldResponseTopic,
+		FiMessages: []OpsHolding{
+			{
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldResponseTopic},
+				Data:         HoldingResponse,
 			},
 		},
-		BroadcastInput[OpsTransaction, yodlee.TransactionWithDateTime]{
-			OriginTopic: infra.TxnResponseTopic,
-			FiMessages: []OpsTransaction{
-				{
-					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnResponseTopic},
-					Data:         TransactionResponse,
-				},
+	},
+	BroadcastInput[OpsTransaction, yodlee.TransactionWithDateTime]{
+		OriginTopic: infra.TxnResponseTopic,
+		FiMessages: []OpsTransaction{
+			{
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnResponseTopic},
+				Data:         TransactionResponse,
 			},
 		},
-	}
+	},
+}
+
+func init() {
 	// deterministic sort order (based on typename)
-	slices.SortFunc(m, func(a, b any) int {
+	slices.SortFunc(wantBroadcastMsgs, func(a, b any) int {
 		return strings.Compare(fmt.Sprintf("%T", a), fmt.Sprintf("%T", b))
 	})
-	return m
 }
 
 func wantIngestedKeys(aws infra.S3Client) []testutil.WantKey {
@@ -296,7 +291,7 @@ func TestConsumers(t *testing.T) {
 		// produce a message to be consumed by SUT
 		v, err := json.Marshal(test.value)
 		require.NoError(t, err)
-		err = c.itestProducer.SendMessages([]*sarama.ProducerMessage{
+		err = c.kafkaTest.TestProducer.SendMessages([]*sarama.ProducerMessage{
 			{
 				Topic: string(test.topic),
 				Key:   sarama.ByteEncoder(key),
@@ -306,16 +301,14 @@ func TestConsumers(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	wantBroadcastMessages := wantBroadcastMsgs()
-
-	broadcastMessages := AwaitMockProducer(t, c.mockProducer, len(wantBroadcastMessages))
+	broadcastMessages := ConsumeMockMessages(t, c.mockProducer, len(wantBroadcastMsgs))
 
 	// deterministic sort order (based on typename)
 	slices.SortFunc(broadcastMessages, func(a, b any) int {
 		return strings.Compare(fmt.Sprintf("%T", a), fmt.Sprintf("%T", b))
 	})
 
-	testutil.Equal(t, wantBroadcastMessages, broadcastMessages, cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp"))
+	testutil.Equal(t, wantBroadcastMsgs, broadcastMessages, cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp"))
 
 	// removed keys are commented.
 	assert.ElementsMatch(t, wantIngestedKeys(state.S3Client), testutil.GetAllKeys(t, state.S3Client))
@@ -412,7 +405,7 @@ func TestConsumers_S3Errors(t *testing.T) {
 		// produce a message to be consumed by SUT
 		v, err := json.Marshal(test.value)
 		require.NoError(t, err)
-		err = c.itestProducer.SendMessages([]*sarama.ProducerMessage{
+		err = c.kafkaTest.TestProducer.SendMessages([]*sarama.ProducerMessage{
 			{
 				Topic: string(test.topic),
 				Key:   sarama.ByteEncoder(key),
@@ -422,6 +415,6 @@ func TestConsumers_S3Errors(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	messages := AwaitMockProducer(t, c.mockProducer, len(WantPutRetryMessages))
+	messages := ConsumeMockMessages(t, c.mockProducer, len(WantPutRetryMessages))
 	assert.ElementsMatch(t, WantPutRetryMessages, messages)
 }

@@ -279,7 +279,7 @@ func TestHandleGetFiObject(t *testing.T) {
 	})
 
 	_, err := s3Client.PutObject(t.Context(), &s3.PutObjectInput{
-		Bucket: s3Client.TxnBucket.String(),
+		Bucket: s3Client.TxnBucket.StringPtr(),
 		Key:    aws.String(testKey),
 		Body:   bytes.NewReader(MustGzipString(t, testBody)),
 	})

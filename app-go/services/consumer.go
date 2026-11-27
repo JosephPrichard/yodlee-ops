@@ -42,7 +42,7 @@ func (consumer *ConsumerHandler[Value]) ConsumeClaim(session sarama.ConsumerGrou
 		ctx := context.WithValue(context.Background(), "trace", uuid.NewString())
 
 		start := time.Now()
-		slog.InfoContext(ctx, "Kafka: read message from kafka topic",
+		slog.InfoContext(ctx, "Kafka: consume message from kafka topic",
 			"topic", consumer.topic, "kafkaPartition", message.Partition, "kafkaOffset", message.Offset, "key", strKey)
 
 		var data Value

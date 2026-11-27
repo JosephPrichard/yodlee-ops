@@ -87,7 +87,7 @@ func decodeProducerMessage(msg *sarama.ProducerMessage) any {
 	}
 }
 
-func AwaitMockProducer(t *testing.T, mp *saramaMocks.AsyncProducer, count int) []any {
+func ConsumeMockMessages(t *testing.T, mp *saramaMocks.AsyncProducer, count int) []any {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
 	defer cancel()
 

@@ -114,7 +114,7 @@ func ListFiMetadataByPrefix(ctx Context, bucket infra.Bucket, prefix string, cur
 	slog.InfoContext(ctx, "listing metadata records", "bucket", bucket, "prefix", prefix, "continuationToken", continuationToken)
 
 	output, err := ctx.S3Client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
-		Bucket:            bucket.String(),
+		Bucket:            bucket.StringPtr(),
 		Prefix:            aws.String(prefix),
 		ContinuationToken: continuationToken,
 		MaxKeys:           ctx.S3Client.PaginationLen,
@@ -153,7 +153,7 @@ var ErrKeyNotFound = errors.New("key not found")
 
 func GetFiObject(ctx Context, bucket infra.Bucket, key string) (OpsFiGeneric, error) {
 	object, err := ctx.S3Client.GetObject(ctx, &s3.GetObjectInput{
-		Bucket: bucket.String(),
+		Bucket: bucket.StringPtr(),
 		Key:    aws.String(key),
 	})
 	if err != nil {

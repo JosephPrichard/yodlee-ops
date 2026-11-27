@@ -175,7 +175,7 @@ func TestGetFiObject(t *testing.T) {
 	ctx := Context{Context: t.Context(), State: state}
 
 	_, err := s3Client.PutObject(t.Context(), &s3.PutObjectInput{
-		Bucket: s3Client.TxnBucket.String(),
+		Bucket: s3Client.TxnBucket.StringPtr(),
 		Key:    aws.String(testKey),
 		Body:   bytes.NewReader(MustEncodeJson(t, testBody)),
 	})
