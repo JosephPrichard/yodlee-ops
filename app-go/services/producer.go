@@ -3,14 +3,14 @@ package svc
 import (
 	"encoding/json"
 	"log/slog"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	"github.com/IBM/sarama"
 )
 
 type JsonMessage struct {
 	Key   string
-	Topic storage.Topic
+	Topic infra.Topic
 	Value any
 }
 
@@ -27,7 +27,7 @@ func ProduceDeleteErrors(ctx Context, profileId string, deleteErrs []DeleteResul
 		} else if len(deleteErr.Keys) > 0 {
 			kind = DeleteKind
 		} else {
-			slog.WarnContext(ctx, "skipping an empty delete Result while producing", "deleteErr", deleteErr)
+			slog.WarnContext(ctx, "Kafka: skipping an empty delete result while producing", "deleteErr", deleteErr)
 			continue
 		}
 
@@ -37,11 +37,11 @@ func ProduceDeleteErrors(ctx Context, profileId string, deleteErrs []DeleteResul
 			Prefix: deleteErr.Prefix,
 			Keys:   deleteErr.Keys,
 		}
-		slog.InfoContext(ctx, "producing delete error", "Topic", storage.DeleteRetryTopic, "deleteRetry", deleteRetry)
+		slog.InfoContext(ctx, "Kafka: producing delete error", "Topic", infra.DeleteRetryTopic, "deleteRetry", deleteRetry)
 
 		deleteErrorMsgs = append(deleteErrorMsgs, JsonMessage{
 			Key:   profileId,
-			Topic: storage.DeleteRetryTopic,
+			Topic: infra.DeleteRetryTopic,
 			Value: deleteRetry,
 		})
 	}
@@ -53,13 +53,13 @@ func ProduceDeleteErrors(ctx Context, profileId string, deleteErrs []DeleteResul
 
 type BroadcastInput[Wrap YodleeWrapper[Inner], Inner YodleeInput] struct {
 	// content of the fi messages, data extracts, response, etc.
-	FiMessages  []Wrap        `json:"messages"`
-	OriginTopic storage.Topic `json:"originTopic"`
+	FiMessages  []Wrap      `json:"messages"`
+	OriginTopic infra.Topic `json:"originTopic"`
 }
 
 func ProducePutResults[Wrap YodleeWrapper[Inner], Inner YodleeInput](
 	ctx Context,
-	topic storage.Topic,
+	topic infra.Topic,
 	key string,
 	putResults []PutResult[Wrap],
 	mapInputs func([]Inner) any,
@@ -78,7 +78,7 @@ func ProducePutResults[Wrap YodleeWrapper[Inner], Inner YodleeInput](
 	if len(successUploads) > 0 {
 		// write success uploads with a small wrapper describing the Topic the upload originally came from (for broadcasting).
 		produceJsonMessage(ctx, JsonMessage{
-			Topic: storage.BroadcastTopic,
+			Topic: infra.BroadcastTopic,
 			Value: BroadcastInput[Wrap, Inner]{FiMessages: successUploads, OriginTopic: topic},
 		})
 	}
@@ -103,7 +103,7 @@ func produceJsonMessage(ctx Context, message JsonMessage) {
 		slog.ErrorContext(ctx, "failed to republish json messages", "err", err)
 		return
 	}
-	slog.InfoContext(ctx, "producing json messages", "topic", message.Topic, "size", len(inputBytes), "json", string(inputBytes))
+	slog.InfoContext(ctx, "Kafka: producing json messages", "topic", message.Topic, "size", len(inputBytes), "json", string(inputBytes))
 
 	messages := &sarama.ProducerMessage{
 		Key:   sarama.ByteEncoder(message.Key),

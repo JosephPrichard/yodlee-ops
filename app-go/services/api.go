@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	openapi "yodleeops/openapi/sources"
 
@@ -91,17 +91,17 @@ func (state *State) StreamFiObjectLogs(w http.ResponseWriter, r *http.Request) {
 	profileIDs := strings.Split(values.Get("profileIDs"), ",")
 	subjects := strings.Split(values.Get("subjects"), ",")
 
-	var topics []storage.Topic
+	var topics []infra.Topic
 	for _, subject := range subjects {
 		switch openapi.FiSubject(subject) {
 		case openapi.FiSubjectConnections:
-			topics = append(topics, storage.CnctRefreshTopic, storage.CnctResponseTopic)
+			topics = append(topics, infra.CnctRefreshTopic, infra.CnctResponseTopic)
 		case openapi.FiSubjectAccounts:
-			topics = append(topics, storage.AcctRefreshTopic, storage.AcctResponseTopic)
+			topics = append(topics, infra.AcctRefreshTopic, infra.AcctResponseTopic)
 		case openapi.FiSubjectTransactions:
-			topics = append(topics, storage.TxnRefreshTopic, storage.TxnResponseTopic)
+			topics = append(topics, infra.TxnRefreshTopic, infra.TxnResponseTopic)
 		case openapi.FiSubjectHoldings:
-			topics = append(topics, storage.HoldRefreshTopic, storage.HoldResponseTopic)
+			topics = append(topics, infra.HoldRefreshTopic, infra.HoldResponseTopic)
 		}
 	}
 
@@ -142,8 +142,8 @@ func (state *State) StreamFiObjectLogs(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func BucketFromSubject(buckets storage.Buckets, subject openapi.FiSubject) storage.Bucket {
-	var bucket storage.Bucket
+func BucketFromSubject(buckets infra.Buckets, subject openapi.FiSubject) infra.Bucket {
+	var bucket infra.Bucket
 	switch subject {
 	case openapi.FiSubjectConnections:
 		bucket = buckets.CnctBucket

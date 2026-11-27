@@ -1,34 +1,54 @@
 package svc
 
 import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
-	"yodleeops/storage/fakes"
+	"yodleeops/infra/fakes"
 	"yodleeops/testutil"
 	"yodleeops/yodlee"
 
 	"github.com/IBM/sarama"
 	saramaMocks "github.com/IBM/sarama/mocks"
-
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func setupConsumersTest(t *testing.T) (*State, MockConsumers, *saramaMocks.AsyncProducer) {
-	s3Client := testutil.NewVirtualS3Client(t)
-	state := &State{S3Client: s3Client, FiMessageBroadcaster: &FiMessageBroadcaster{}}
+type consumersTestContext struct {
+	state         *State
+	itestProducer sarama.SyncProducer
+	mockProducer  *saramaMocks.AsyncProducer
+}
 
-	config := sarama.NewConfig()
-	config.Producer.Return.Successes = true
-	config.Producer.Return.Errors = true
+func (s *consumersTestContext) Close() {
+	s.state.Close()
+	s.itestProducer.Close()
+}
 
-	mockProducer := saramaMocks.NewAsyncProducer(t, config)
-	state.Producer = mockProducer
+// setupConsumersTest sets up a modular (INTEGRATION) test for the consumer
+func setupConsumersTest(t *testing.T) consumersTestContext {
+	kafkaConfig := testutil.NewVirtualKafkaConfig(t)            // Virtualized Kafka
+	consumerConfig := testutil.NewVirtualKafkaConsumerConfig(t) // Virtualized Consumer
+	mockProducer := testutil.NewMockKafkaProducer(t)            // Mocked Kafka Producer
+	s3Client := testutil.NewVirtualS3Client(t)                  // Virtualized S3
 
-	mockConsumer := MockConsumers{t: t, consumers: MakeConsumerList(state)}
+	state := &State{S3Client: s3Client, FiMessageBroadcaster: &FiMessageBroadcaster{}, Producer: mockProducer}
 
-	return state, mockConsumer, mockProducer
+	StartConsumers(t.Context(), testutil.KafkaContBrokers, kafkaConfig, &consumerConfig, state)
+
+	itestProducer, err := sarama.NewSyncProducer(testutil.KafkaContBrokers, nil)
+	if err != nil {
+		t.Fatalf("failed to create kafka producer: %v", err)
+	}
+
+	testutil.WaitConsumerGroupsStart(t, consumerConfig.Groups(), kafkaConfig)
+
+	return consumersTestContext{state: state, itestProducer: itestProducer, mockProducer: mockProducer}
 }
 
 var (
@@ -87,82 +107,89 @@ var (
 	}
 )
 
-var WantBroadcastMsgs = []any{
-	BroadcastInput[OpsProviderAccountRefresh, yodlee.DataExtractsProviderAccount]{
-		OriginTopic: storage.CnctRefreshTopic,
-		FiMessages: []OpsProviderAccountRefresh{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.CnctRefreshTopic},
-				Data:         ProviderAccountRefresh,
+func wantBroadcastMsgs() []any {
+	m := []any{
+		BroadcastInput[OpsProviderAccountRefresh, yodlee.DataExtractsProviderAccount]{
+			OriginTopic: infra.CnctRefreshTopic,
+			FiMessages: []OpsProviderAccountRefresh{
+				{
+					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic},
+					Data:         ProviderAccountRefresh,
+				},
 			},
 		},
-	},
-	BroadcastInput[OpsAccountRefresh, yodlee.DataExtractsAccount]{
-		OriginTopic: storage.AcctRefreshTopic,
-		FiMessages: []OpsAccountRefresh{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.AcctRefreshTopic},
-				Data:         AccountRefresh,
+		BroadcastInput[OpsAccountRefresh, yodlee.DataExtractsAccount]{
+			OriginTopic: infra.AcctRefreshTopic,
+			FiMessages: []OpsAccountRefresh{
+				{
+					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctRefreshTopic},
+					Data:         AccountRefresh,
+				},
 			},
 		},
-	},
-	BroadcastInput[OpsHoldingRefresh, yodlee.DataExtractsHolding]{
-		OriginTopic: storage.HoldRefreshTopic,
-		FiMessages: []OpsHoldingRefresh{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.HoldRefreshTopic},
-				Data:         HoldingRefresh,
+		BroadcastInput[OpsHoldingRefresh, yodlee.DataExtractsHolding]{
+			OriginTopic: infra.HoldRefreshTopic,
+			FiMessages: []OpsHoldingRefresh{
+				{
+					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldRefreshTopic},
+					Data:         HoldingRefresh,
+				},
 			},
 		},
-	},
-	BroadcastInput[OpsTransactionRefresh, yodlee.DataExtractsTransaction]{
-		OriginTopic: storage.TxnRefreshTopic,
-		FiMessages: []OpsTransactionRefresh{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.TxnRefreshTopic},
-				Data:         TransactionRefresh,
+		BroadcastInput[OpsTransactionRefresh, yodlee.DataExtractsTransaction]{
+			OriginTopic: infra.TxnRefreshTopic,
+			FiMessages: []OpsTransactionRefresh{
+				{
+					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnRefreshTopic},
+					Data:         TransactionRefresh,
+				},
 			},
 		},
-	},
-	BroadcastInput[OpsProviderAccount, yodlee.ProviderAccount]{
-		OriginTopic: storage.CnctResponseTopic,
-		FiMessages: []OpsProviderAccount{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.CnctResponseTopic},
-				Data:         ProviderAccountResponse,
+		BroadcastInput[OpsProviderAccount, yodlee.ProviderAccount]{
+			OriginTopic: infra.CnctResponseTopic,
+			FiMessages: []OpsProviderAccount{
+				{
+					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctResponseTopic},
+					Data:         ProviderAccountResponse,
+				},
 			},
 		},
-	},
-	BroadcastInput[OpsAccount, yodlee.Account]{
-		OriginTopic: storage.AcctResponseTopic,
-		FiMessages: []OpsAccount{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.AcctResponseTopic},
-				Data:         AccountResponse,
+		BroadcastInput[OpsAccount, yodlee.Account]{
+			OriginTopic: infra.AcctResponseTopic,
+			FiMessages: []OpsAccount{
+				{
+					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctResponseTopic},
+					Data:         AccountResponse,
+				},
 			},
 		},
-	},
-	BroadcastInput[OpsHolding, yodlee.Holding]{
-		OriginTopic: storage.HoldResponseTopic,
-		FiMessages: []OpsHolding{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.HoldResponseTopic},
-				Data:         HoldingResponse,
+		BroadcastInput[OpsHolding, yodlee.Holding]{
+			OriginTopic: infra.HoldResponseTopic,
+			FiMessages: []OpsHolding{
+				{
+					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldResponseTopic},
+					Data:         HoldingResponse,
+				},
 			},
 		},
-	},
-	BroadcastInput[OpsTransaction, yodlee.TransactionWithDateTime]{
-		OriginTopic: storage.TxnResponseTopic,
-		FiMessages: []OpsTransaction{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.TxnResponseTopic},
-				Data:         TransactionResponse,
+		BroadcastInput[OpsTransaction, yodlee.TransactionWithDateTime]{
+			OriginTopic: infra.TxnResponseTopic,
+			FiMessages: []OpsTransaction{
+				{
+					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnResponseTopic},
+					Data:         TransactionResponse,
+				},
 			},
 		},
-	},
+	}
+	// deterministic sort order (based on typename)
+	slices.SortFunc(m, func(a, b any) int {
+		return strings.Compare(fmt.Sprintf("%T", a), fmt.Sprintf("%T", b))
+	})
+	return m
 }
 
-func wantIngestedKeys(aws storage.S3Client) []testutil.WantKey {
+func wantIngestedKeys(aws infra.S3Client) []testutil.WantKey {
 	return []testutil.WantKey{
 		{Bucket: aws.CnctBucket, Key: "p1/1/10/2025-06-12"},
 		{Bucket: aws.CnctBucket, Key: "p1/1/10/2025-06-13"},
@@ -198,49 +225,53 @@ func wantIngestedKeys(aws storage.S3Client) []testutil.WantKey {
 }
 
 func TestConsumers(t *testing.T) {
-	state, mockConsumers, mockProducer := setupConsumersTest(t)
-	defer mockProducer.Close()
+	c := setupConsumersTest(t)
+	defer c.Close()
+
+	state := c.state
+
+	key := "p1" // all messages for same profileId.
 
 	tests := []struct {
-		topic storage.Topic
+		topic infra.Topic
 		value any
 	}{
 		// Refreshes
 		{
-			topic: storage.CnctRefreshTopic,
+			topic: infra.CnctRefreshTopic,
 			value: []yodlee.DataExtractsProviderAccount{ProviderAccountRefresh},
 		},
 		{
-			topic: storage.AcctRefreshTopic,
+			topic: infra.AcctRefreshTopic,
 			value: []yodlee.DataExtractsAccount{AccountRefresh},
 		},
 		{
-			topic: storage.HoldRefreshTopic,
+			topic: infra.HoldRefreshTopic,
 			value: []yodlee.DataExtractsHolding{HoldingRefresh},
 		},
 		{
-			topic: storage.TxnRefreshTopic,
+			topic: infra.TxnRefreshTopic,
 			value: []yodlee.DataExtractsTransaction{TransactionRefresh},
 		},
 		// Responses
 		{
-			topic: storage.CnctResponseTopic,
+			topic: infra.CnctResponseTopic,
 			value: yodlee.ProviderAccountResponse{ProviderAccount: []yodlee.ProviderAccount{ProviderAccountResponse}},
 		},
 		{
-			topic: storage.AcctResponseTopic,
+			topic: infra.AcctResponseTopic,
 			value: yodlee.AccountResponse{Account: []yodlee.Account{AccountResponse}},
 		},
 		{
-			topic: storage.HoldResponseTopic,
+			topic: infra.HoldResponseTopic,
 			value: yodlee.HoldingResponse{Holding: []yodlee.Holding{HoldingResponse}},
 		},
 		{
-			topic: storage.TxnResponseTopic,
+			topic: infra.TxnResponseTopic,
 			value: yodlee.TransactionResponse{Transaction: []yodlee.TransactionWithDateTime{TransactionResponse}},
 		},
 		{
-			topic: storage.DeleteRetryTopic,
+			topic: infra.DeleteRetryTopic,
 			value: []DeleteRetry{
 				{
 					Kind:   ListKind,
@@ -259,14 +290,32 @@ func TestConsumers(t *testing.T) {
 	for _, test := range tests {
 		// expect one message to be produced per `PutResult` except DeleteRetries
 		if _, ok := test.value.([]DeleteRetry); !ok {
-			mockProducer.ExpectInputAndSucceed()
+			c.mockProducer.ExpectInputAndSucceed()
 		}
-		mockConsumers.SimulateConsume(test.topic, "p1", test.value)
+
+		// produce a message to be consumed by SUT
+		v, err := json.Marshal(test.value)
+		require.NoError(t, err)
+		err = c.itestProducer.SendMessages([]*sarama.ProducerMessage{
+			{
+				Topic: string(test.topic),
+				Key:   sarama.ByteEncoder(key),
+				Value: sarama.ByteEncoder(v),
+			},
+		})
+		require.NoError(t, err)
 	}
 
-	broadcastMessages := ConsumeMockProducer(t, mockProducer, len(WantBroadcastMsgs))
+	wantBroadcastMessages := wantBroadcastMsgs()
 
-	testutil.Equal(t, WantBroadcastMsgs, broadcastMessages, cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp"))
+	broadcastMessages := AwaitMockProducer(t, c.mockProducer, len(wantBroadcastMessages))
+
+	// deterministic sort order (based on typename)
+	slices.SortFunc(broadcastMessages, func(a, b any) int {
+		return strings.Compare(fmt.Sprintf("%T", a), fmt.Sprintf("%T", b))
+	})
+
+	testutil.Equal(t, wantBroadcastMessages, broadcastMessages, cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp"))
 
 	// removed keys are commented.
 	assert.ElementsMatch(t, wantIngestedKeys(state.S3Client), testutil.GetAllKeys(t, state.S3Client))
@@ -296,55 +345,57 @@ var WantPutRetryMessages = []any{
 }
 
 func TestConsumers_S3Errors(t *testing.T) {
-	state, mockConsumers, mockProducer := setupConsumersTest(t)
-	defer mockProducer.Close()
+	c := setupConsumersTest(t)
+	defer c.Close()
+
+	state := c.state
 
 	key := "p1" // all messages for same profileId.
 
 	tests := []struct {
-		topic      storage.Topic
+		topic      infra.Topic
 		failPutKey string
 		value      any
 	}{
 		// Refreshes
 		{
-			topic:      storage.CnctRefreshTopic,
+			topic:      infra.CnctRefreshTopic,
 			failPutKey: "p1/1/99/2025-06-13",
 			value:      ProviderAccountRefreshSlice,
 		},
 		{
-			topic:      storage.AcctRefreshTopic,
+			topic:      infra.AcctRefreshTopic,
 			failPutKey: "p1/1/99/999/2025-06-13",
 			value:      AccountRefreshSlice,
 		},
 		{
-			topic:      storage.HoldRefreshTopic,
+			topic:      infra.HoldRefreshTopic,
 			failPutKey: "p1/1/999/9999/2025-06-13",
 			value:      HoldingRefreshSlice,
 		},
 		{
-			topic:      storage.TxnRefreshTopic,
+			topic:      infra.TxnRefreshTopic,
 			failPutKey: "p1/1/999/9999/2025-06-13T07:06:18Z",
 			value:      TransactionRefreshSlice,
 		},
 		// Responses
 		{
-			topic:      storage.CnctResponseTopic,
+			topic:      infra.CnctResponseTopic,
 			failPutKey: "p1/1/77/2025-06-13",
 			value:      ProviderAccountResponseSlice,
 		},
 		{
-			topic:      storage.AcctResponseTopic,
+			topic:      infra.AcctResponseTopic,
 			failPutKey: "p1/1/77/777/2025-06-13",
 			value:      AccountResponseSlice,
 		},
 		{
-			topic:      storage.HoldResponseTopic,
+			topic:      infra.HoldResponseTopic,
 			failPutKey: "p1/1/777/7777/2025-06-13",
 			value:      HoldingResponseSlice,
 		},
 		{
-			topic:      storage.TxnResponseTopic,
+			topic:      infra.TxnResponseTopic,
 			failPutKey: "p1/1/777/7777/2025-06-13T07:06:18Z",
 			value:      TransactionResponseSlice,
 		},
@@ -356,12 +407,21 @@ func TestConsumers_S3Errors(t *testing.T) {
 		})
 
 		// expect one message to be produced per `PutResult`
-		mockProducer.ExpectInputAndSucceed()
+		c.mockProducer.ExpectInputAndSucceed()
 
-		mockConsumers.SimulateConsume(test.topic, key, test.value)
+		// produce a message to be consumed by SUT
+		v, err := json.Marshal(test.value)
+		require.NoError(t, err)
+		err = c.itestProducer.SendMessages([]*sarama.ProducerMessage{
+			{
+				Topic: string(test.topic),
+				Key:   sarama.ByteEncoder(key),
+				Value: sarama.ByteEncoder(v),
+			},
+		})
+		require.NoError(t, err)
 	}
 
-	messages := ConsumeMockProducer(t, mockProducer, len(WantPutRetryMessages))
-
+	messages := AwaitMockProducer(t, c.mockProducer, len(WantPutRetryMessages))
 	assert.ElementsMatch(t, WantPutRetryMessages, messages)
 }

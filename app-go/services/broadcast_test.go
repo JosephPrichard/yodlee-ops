@@ -2,7 +2,7 @@ package svc
 
 import (
 	"testing"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -12,15 +12,15 @@ func TestFiMessageBroadcaster(t *testing.T) {
 
 	ch1 := b.Subscribe(SubscriberFilter{
 		ProfileIDs: []string{"profile1"},
-		Topics:     []storage.Topic{"topic1"},
+		Topics:     []infra.Topic{"topic1"},
 	})
 	ch2 := b.Subscribe(SubscriberFilter{
 		ProfileIDs: []string{"profile2"},
-		Topics:     []storage.Topic{"topic2"},
+		Topics:     []infra.Topic{"topic2"},
 	})
 	ch3 := b.Subscribe(SubscriberFilter{
 		ProfileIDs: []string{"profile1"},
-		Topics:     []storage.Topic{"topic1", "topic2"},
+		Topics:     []infra.Topic{"topic1", "topic2"},
 	})
 	ch4 := b.Subscribe(SubscriberFilter{
 		ProfileIDs: []string{"profile1"},

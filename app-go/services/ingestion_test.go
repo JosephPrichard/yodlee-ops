@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"yodleeops/storage"
-	"yodleeops/storage/fakes"
+	"yodleeops/infra"
+	"yodleeops/infra/fakes"
 	"yodleeops/testutil"
 	"yodleeops/yodlee"
 
@@ -18,8 +18,9 @@ import (
 
 var fiMessageOpts = []cmp.Option{cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp")}
 
+// setupIngestionTest sets up a modular (INTEGRATION) test for S3 INSERTION logic
 func setupIngestionTest(t *testing.T) *State {
-	s3Client := testutil.NewVirtualS3Client(t)
+	s3Client := testutil.NewVirtualS3Client(t) // Virtualized S3
 
 	state := &State{S3Client: s3Client}
 	state.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
@@ -54,7 +55,7 @@ func TestIngestCnctResponses(t *testing.T) {
 			Bucket: state.S3Client.CnctBucket,
 			Key:    "p1/1/1/2025-06-12",
 			Value: OpsProviderAccount{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.CnctResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctResponseTopic},
 				Data:         yodlee.ProviderAccount{Id: 1, LastUpdated: "2025-06-12", RequestId: "REQUEST"},
 			},
 		},
@@ -62,7 +63,7 @@ func TestIngestCnctResponses(t *testing.T) {
 			Bucket: state.S3Client.CnctBucket,
 			Key:    "p1/1/100/2025-06-13",
 			Value: OpsProviderAccount{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.CnctResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctResponseTopic},
 				Data:         yodlee.ProviderAccount{Id: 100, LastUpdated: "2025-06-13", RequestId: "REQUEST"},
 			},
 		},
@@ -99,7 +100,7 @@ func TestIngestAcctResponses(t *testing.T) {
 			Bucket: state.S3Client.AcctBucket,
 			Key:    "p1/1/1/1/2025-06-12",
 			Value: OpsAccount{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.AcctResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctResponseTopic},
 				Data:         yodlee.Account{ProviderAccountId: 1, Id: 1, LastUpdated: "2025-06-12", AccountName: "Checking Data"},
 			},
 		},
@@ -107,7 +108,7 @@ func TestIngestAcctResponses(t *testing.T) {
 			Bucket: state.S3Client.AcctBucket,
 			Key:    "p1/1/100/200/2025-06-13",
 			Value: OpsAccount{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.AcctResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctResponseTopic},
 				Data:         yodlee.Account{ProviderAccountId: 100, Id: 200, LastUpdated: "2025-06-13", AccountName: "Savings Data"},
 			},
 		},
@@ -144,7 +145,7 @@ func TestIngestHoldResponses(t *testing.T) {
 			Bucket: state.S3Client.HoldBucket,
 			Key:    "p1/1/1/1/2025-06-12",
 			Value: OpsHolding{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.HoldResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldResponseTopic},
 				Data:         yodlee.Holding{AccountId: 1, Id: 1, LastUpdated: "2025-06-12", HoldingType: "Security"},
 			},
 		},
@@ -152,7 +153,7 @@ func TestIngestHoldResponses(t *testing.T) {
 			Bucket: state.S3Client.HoldBucket,
 			Key:    "p1/1/200/100/2025-06-13",
 			Value: OpsHolding{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.HoldResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldResponseTopic},
 				Data:         yodlee.Holding{AccountId: 200, Id: 100, LastUpdated: "2025-06-13", HoldingType: "Stock"},
 			},
 		},
@@ -189,7 +190,7 @@ func TestIngestTxnResponses(t *testing.T) {
 			Bucket: state.S3Client.TxnBucket,
 			Key:    "p1/1/1/1/2025-06-11T07:06:18Z",
 			Value: OpsTransaction{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.TxnResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnResponseTopic},
 				Data:         yodlee.TransactionWithDateTime{AccountId: 1, Id: 1, Date: "2025-06-11T07:06:18Z", CheckNumber: "123"},
 			},
 		},
@@ -197,7 +198,7 @@ func TestIngestTxnResponses(t *testing.T) {
 			Bucket: state.S3Client.TxnBucket,
 			Key:    "p1/1/200/200/2025-06-13T07:06:18Z",
 			Value: OpsTransaction{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.TxnResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnResponseTopic},
 				Data:         yodlee.TransactionWithDateTime{AccountId: 200, Id: 200, Date: "2025-06-13T07:06:18Z", CheckNumber: "123"},
 			},
 		},
@@ -230,7 +231,7 @@ func TestIngestCnctRefreshes(t *testing.T) {
 			Bucket: state.S3Client.CnctBucket,
 			Key:    "p1/1/99/2025-06-13",
 			Value: OpsProviderAccountRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.CnctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic},
 				Data:         yodlee.DataExtractsProviderAccount{Id: 99, LastUpdated: "2025-06-13", RequestId: "REQUEST"},
 			},
 		},
@@ -294,7 +295,7 @@ func TestIngestAcctRefreshes(t *testing.T) {
 			Bucket: state.S3Client.AcctBucket,
 			Key:    "p1/1/99/999/2025-06-13",
 			Value: OpsAccountRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.AcctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctRefreshTopic},
 				Data:         yodlee.DataExtractsAccount{ProviderAccountId: 99, Id: 999, LastUpdated: "2025-06-13", AccountName: "Savings Data"},
 			},
 		},
@@ -358,7 +359,7 @@ func TestIngestTxnRefreshes(t *testing.T) {
 			Bucket: state.S3Client.TxnBucket,
 			Key:    "p1/1/999/9999/2025-06-13T07:06:18Z",
 			Value: OpsTransactionRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.TxnRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnRefreshTopic},
 				Data:         yodlee.DataExtractsTransaction{AccountId: 999, Id: 9999, Date: "2025-06-13T07:06:18Z", CheckNumber: "123"},
 			},
 		},
@@ -423,7 +424,7 @@ func TestIngestHoldRefreshes(t *testing.T) {
 			Bucket: state.S3Client.HoldBucket,
 			Key:    "p1/1/999/9999/2025-06-13",
 			Value: OpsHoldingRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.HoldRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldRefreshTopic},
 				Data:         yodlee.DataExtractsHolding{AccountId: 999, Id: 9999, LastUpdated: "2025-06-13", HoldingType: "Stock"},
 			},
 		},
@@ -547,7 +548,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutCnctResult{
 			{
 				Key:   failKey,
-				Input: OpsProviderAccount{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.CnctResponseTopic}, Data: input.ProviderAccount[0]},
+				Input: OpsProviderAccount{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctResponseTopic}, Data: input.ProviderAccount[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutCnctResult]()...)
@@ -573,7 +574,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutAcctResult{
 			{
 				Key:   failKey,
-				Input: OpsAccount{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.AcctResponseTopic}, Data: input.Account[0]},
+				Input: OpsAccount{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctResponseTopic}, Data: input.Account[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutAcctResult]()...)
@@ -599,7 +600,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutHoldResult{
 			{
 				Key:   failKey,
-				Input: OpsHolding{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.HoldResponseTopic}, Data: input.Holding[0]},
+				Input: OpsHolding{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldResponseTopic}, Data: input.Holding[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutHoldResult]()...)
@@ -625,7 +626,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutTxnResult{
 			{
 				Key:   failKey,
-				Input: OpsTransaction{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.TxnResponseTopic}, Data: input.Transaction[0]},
+				Input: OpsTransaction{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnResponseTopic}, Data: input.Transaction[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutTxnResult]()...)
@@ -649,7 +650,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsProviderAccountRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsProviderAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.CnctRefreshTopic}, Data: input[0]},
+					Input: OpsProviderAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -676,7 +677,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsAccountRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.AcctRefreshTopic}, Data: input[0]},
+					Input: OpsAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -703,7 +704,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsHoldingRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsHoldingRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.HoldRefreshTopic}, Data: input[0]},
+					Input: OpsHoldingRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -730,7 +731,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsTransactionRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsTransactionRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.TxnRefreshTopic}, Data: input[0]},
+					Input: OpsTransactionRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -748,7 +749,7 @@ func TestIngest_RefreshDeleteFailure(t *testing.T) {
 		stateCtx := Context{Context: ctx, State: state}
 
 		fakes.SetBadS3Client(&state.S3Client, fakes.BadS3Config{
-			FailListPrefix: map[storage.Bucket]string{
+			FailListPrefix: map[infra.Bucket]string{
 				state.S3Client.TxnBucket: "p1/1/100", // fail to list txn by prefix
 			},
 			FailDeleteKeys: map[string]bool{
@@ -775,7 +776,7 @@ func TestIngest_RefreshDeleteFailure(t *testing.T) {
 		stateCtx := Context{Context: ctx, State: state}
 
 		fakes.SetBadS3Client(&state.S3Client, fakes.BadS3Config{
-			FailListPrefix: map[storage.Bucket]string{
+			FailListPrefix: map[infra.Bucket]string{
 				state.S3Client.TxnBucket: "p1/1/100", // fail to list txn by prefix
 			},
 			FailDeleteKeys: map[string]bool{

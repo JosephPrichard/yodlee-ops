@@ -3,24 +3,22 @@ package svc
 import (
 	"errors"
 	"testing"
-	"yodleeops/storage"
+	"yodleeops/infra"
 	"yodleeops/testutil"
 	"yodleeops/yodlee"
 
-	"github.com/IBM/sarama"
 	saramaMocks "github.com/IBM/sarama/mocks"
 	"github.com/google/go-cmp/cmp/cmpopts"
 
 	"github.com/stretchr/testify/assert"
 )
 
+// setupProducerTest sets up a modular (UNIT) test for the producer
 func setupProducerTest(t *testing.T) (Context, *saramaMocks.AsyncProducer) {
-	config := sarama.NewConfig()
-	config.Producer.Return.Successes = true
-	config.Producer.Return.Errors = true
+	mockProducer := testutil.NewMockKafkaProducer(t) // Mocked Kafka Producer
 
-	mockProducer := saramaMocks.NewAsyncProducer(t, config)
-	return Context{Context: t.Context(), State: &State{Producer: mockProducer}}, mockProducer
+	state := &State{Producer: mockProducer}
+	return Context{Context: t.Context(), State: state}, mockProducer
 }
 
 func TestProduceDeleteErrors(t *testing.T) {
@@ -50,7 +48,7 @@ func TestProduceDeleteErrors(t *testing.T) {
 		DeleteResult{Bucket: "Bucket", Prefix: "prefix"},
 	}
 
-	messages := ConsumeMockProducer(t, mockProducer, len(wantMessages))
+	messages := AwaitMockProducer(t, mockProducer, len(wantMessages))
 	assert.ElementsMatch(t, wantMessages, messages)
 }
 
@@ -62,7 +60,7 @@ func TestProducePutResults(t *testing.T) {
 		{
 			Key: "p1/1/1/2025-06-12",
 			Input: OpsProviderAccountRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.CnctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic},
 				Data: yodlee.DataExtractsProviderAccount{
 					Id:          90,
 					LastUpdated: "2025-06-12",
@@ -74,7 +72,7 @@ func TestProducePutResults(t *testing.T) {
 			Err: errors.New("error"),
 			Key: "p1/1/1/2025-06-13",
 			Input: OpsProviderAccountRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.CnctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic},
 				Data: yodlee.DataExtractsProviderAccount{
 					Id:          90,
 					LastUpdated: "2025-06-13",
@@ -87,14 +85,14 @@ func TestProducePutResults(t *testing.T) {
 	for range putResults {
 		mockProducer.ExpectInputAndSucceed()
 	}
-	ProducePutResults(ctx, storage.CnctRefreshTopic, "p1", putResults, nil)
+	ProducePutResults(ctx, infra.CnctRefreshTopic, "p1", putResults, nil)
 
 	wantMessages := []any{
 		BroadcastInput[OpsProviderAccountRefresh, yodlee.DataExtractsProviderAccount]{
-			OriginTopic: storage.CnctRefreshTopic,
+			OriginTopic: infra.CnctRefreshTopic,
 			FiMessages: []OpsProviderAccountRefresh{
 				{
-					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: storage.CnctRefreshTopic},
+					OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic},
 					Data: yodlee.DataExtractsProviderAccount{
 						Id:          90,
 						LastUpdated: "2025-06-12",
@@ -106,6 +104,6 @@ func TestProducePutResults(t *testing.T) {
 		[]yodlee.DataExtractsProviderAccount{{LastUpdated: "2025-06-13", RequestId: "REQUEST", Id: 90}},
 	}
 
-	messages := ConsumeMockProducer(t, mockProducer, len(wantMessages))
+	messages := AwaitMockProducer(t, mockProducer, len(wantMessages))
 	testutil.Equal(t, wantMessages, messages, cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp"))
 }

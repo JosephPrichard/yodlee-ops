@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
-	"yodleeops/storage"
+	"strings"
+	"yodleeops/infra"
 
 	"github.com/IBM/sarama"
 	"github.com/google/uuid"
@@ -17,76 +18,79 @@ import (
 type ConsumerConfig[Value any] struct {
 	State   *State
 	GroupID string
-	Topic   storage.Topic
+	Topic   infra.Topic
 	Handler func(Context, string, Value)
 }
 
 type Consumer interface {
 	sarama.ConsumerGroupHandler
-	Topic() storage.Topic
+	Topic() infra.Topic
 	GroupID() string
 }
 
-func MakeConsumerList(state *State) []Consumer {
+func MakeConsumerList(state *State, config *infra.ConsumerConfig) []Consumer {
+	if config == nil {
+		config = &infra.DefaultConsumerConfig
+	}
 	return []Consumer{
 		// fi message topics have a statically computed group id because only one node receives messages
 		&ConsumerHandler[[]yodlee.DataExtractsProviderAccount]{
-			topic:   storage.CnctRefreshTopic,
+			topic:   infra.CnctRefreshTopic,
 			state:   state,
-			groupID: storage.CnctRefreshTopicGroupID,
+			groupID: config.CnctRefreshTopicGroupID,
 			handler: ConsumeCnctRefreshMessage,
 		},
 		&ConsumerHandler[[]yodlee.DataExtractsAccount]{
-			topic:   storage.AcctRefreshTopic,
+			topic:   infra.AcctRefreshTopic,
 			state:   state,
-			groupID: storage.AcctRefreshTopicGroupID,
+			groupID: config.AcctRefreshTopicGroupID,
 			handler: ConsumeAcctRefreshMessage,
 		},
 		&ConsumerHandler[[]yodlee.DataExtractsHolding]{
-			topic:   storage.HoldRefreshTopic,
+			topic:   infra.HoldRefreshTopic,
 			state:   state,
-			groupID: storage.HoldRefreshTopicGroupID,
+			groupID: config.HoldRefreshTopicGroupID,
 			handler: ConsumeHoldRefreshMessage,
 		},
 		&ConsumerHandler[[]yodlee.DataExtractsTransaction]{
-			topic:   storage.TxnRefreshTopic,
+			topic:   infra.TxnRefreshTopic,
 			state:   state,
-			groupID: storage.TxnRefreshTopicGroupID,
+			groupID: config.TxnRefreshTopicGroupID,
 			handler: ConsumeTxnRefreshMessage,
 		},
 		&ConsumerHandler[yodlee.ProviderAccountResponse]{
-			topic:   storage.CnctResponseTopic,
+			topic:   infra.CnctResponseTopic,
 			state:   state,
-			groupID: storage.CnctResponseTopicGroupID,
+			groupID: config.CnctResponseTopicGroupID,
 			handler: ConsumeCnctResponseMessage,
 		},
 		&ConsumerHandler[yodlee.AccountResponse]{
-			topic:   storage.AcctResponseTopic,
+			topic:   infra.AcctResponseTopic,
 			state:   state,
-			groupID: storage.AcctResponseTopicGroupID,
+			groupID: config.AcctResponseTopicGroupID,
 			handler: ConsumeAcctResponseMessage,
 		},
 		&ConsumerHandler[yodlee.HoldingResponse]{
-			topic:   storage.HoldResponseTopic,
+			topic:   infra.HoldResponseTopic,
 			state:   state,
-			groupID: storage.HoldResponseTopicGroupID,
+			groupID: config.HoldResponseTopicGroupID,
 			handler: ConsumeHoldResponseMessage,
 		},
 		&ConsumerHandler[yodlee.TransactionResponse]{
-			topic:   storage.TxnResponseTopic,
+			topic:   infra.TxnResponseTopic,
 			state:   state,
-			groupID: storage.TxnResponseTopicGroupID,
+			groupID: config.TxnResponseTopicGroupID,
 			handler: ConsumeTxnResponseMessage,
 		},
 		&ConsumerHandler[[]DeleteRetry]{
-			topic:   storage.DeleteRetryTopic,
+			topic:   infra.DeleteRetryTopic,
 			state:   state,
-			groupID: storage.DeleteRetryTopicGroupID,
+			groupID: config.DeleteRetryTopicGroupID,
 			handler: ConsumeDeleteRetryMessage,
 		},
 		// the broadcast topic has a dynamically computed group id because each node receives the message
 		&ConsumerHandler[BroadcastOutput]{
-			topic:   storage.BroadcastTopic,
+			topic:   infra.BroadcastTopic,
 			state:   state,
 			groupID: uuid.NewString(),
 			handler: ConsumeBroadcastMessage,
@@ -94,15 +98,21 @@ func MakeConsumerList(state *State) []Consumer {
 	}
 }
 
-func StartConsumers(ctx context.Context, kafkaBrokers []string, config *sarama.Config, state *State) error {
-	consumers := MakeConsumerList(state)
+func StartConsumers(ctx context.Context, kafkaBrokers []string, kafkaConfig *sarama.Config, consumerConfig *infra.ConsumerConfig, state *State) {
+	consumers := MakeConsumerList(state, consumerConfig)
 
 	for _, consumer := range consumers {
-		go consumerLoop(ctx, kafkaBrokers, config, consumer)
+		go consumerLoop(ctx, kafkaBrokers, kafkaConfig, consumer)
 	}
 
-	slog.Info("starting yodlee ops, started consumers", "consumers", fmt.Sprintf("%+v", consumers))
-	return nil
+	var sb strings.Builder
+	for i, c := range consumers {
+		sb.WriteString(fmt.Sprintf("%+v", c))
+		if i != len(consumers)-1 {
+			sb.WriteRune(' ')
+		}
+	}
+	slog.Info("starting yodlee ops: started consumers", "consumers", sb.String())
 }
 
 func consumerLoop(ctx context.Context, kafkaBrokers []string, config *sarama.Config, consumer Consumer) {
@@ -119,6 +129,7 @@ func consumerLoop(ctx context.Context, kafkaBrokers []string, config *sarama.Con
 		}
 		// stop consumer loop when context is canceled.
 		if ctx.Err() != nil {
+			slog.Info("finished consumer loop", "consumer", fmt.Sprintf("%+v", consumer))
 			return
 		}
 	}
@@ -130,7 +141,7 @@ func ConsumeCnctRefreshMessage(ctx Context, key string, cncts []yodlee.DataExtra
 	result := IngestCnctRefreshes(ctx, key, cncts)
 	slog.InfoContext(ctx, "completed cnct refresh ingestion", "putResults", result.PutResults, "deleteErrs", result.DeleteErrors)
 
-	ProducePutResults(ctx, storage.CnctRefreshTopic, key, result.PutResults, nil)
+	ProducePutResults(ctx, infra.CnctRefreshTopic, key, result.PutResults, nil)
 	ProduceDeleteErrors(ctx, key, result.DeleteErrors)
 }
 
@@ -140,7 +151,7 @@ func ConsumeAcctRefreshMessage(ctx Context, key string, accts []yodlee.DataExtra
 	result := IngestAcctsRefreshes(ctx, key, accts)
 	slog.InfoContext(ctx, "completed acct refresh ingestion", "putResults", result.PutResults, "deleteErrs", result.DeleteErrors)
 
-	ProducePutResults(ctx, storage.AcctRefreshTopic, key, result.PutResults, nil)
+	ProducePutResults(ctx, infra.AcctRefreshTopic, key, result.PutResults, nil)
 	ProduceDeleteErrors(ctx, key, result.DeleteErrors)
 }
 
@@ -150,7 +161,7 @@ func ConsumeTxnRefreshMessage(ctx Context, key string, txns []yodlee.DataExtract
 	result := IngestTxnRefreshes(ctx, key, txns)
 	slog.InfoContext(ctx, "completed txn refresh ingestion", "putResults", result.PutResults, "deleteErrs", result.DeleteErrors)
 
-	ProducePutResults(ctx, storage.TxnRefreshTopic, key, result.PutResults, nil)
+	ProducePutResults(ctx, infra.TxnRefreshTopic, key, result.PutResults, nil)
 	ProduceDeleteErrors(ctx, key, result.DeleteErrors)
 }
 
@@ -160,7 +171,7 @@ func ConsumeHoldRefreshMessage(ctx Context, key string, holds []yodlee.DataExtra
 	result := IngestHoldRefreshes(ctx, key, holds)
 	slog.InfoContext(ctx, "completed hold refresh ingestion", "putResults", result.PutResults, "deleteErrs", result.DeleteErrors)
 
-	ProducePutResults(ctx, storage.HoldRefreshTopic, key, result.PutResults, nil)
+	ProducePutResults(ctx, infra.HoldRefreshTopic, key, result.PutResults, nil)
 	ProduceDeleteErrors(ctx, key, result.DeleteErrors)
 }
 
@@ -169,7 +180,7 @@ func ConsumeCnctResponseMessage(ctx Context, key string, cncts yodlee.ProviderAc
 
 	putResults := IngestCnctResponses(ctx, key, cncts)
 
-	ProducePutResults(ctx, storage.CnctResponseTopic, key, putResults, func(errInputs []yodlee.ProviderAccount) any {
+	ProducePutResults(ctx, infra.CnctResponseTopic, key, putResults, func(errInputs []yodlee.ProviderAccount) any {
 		return yodlee.ProviderAccountResponse{ProviderAccount: errInputs}
 	})
 }
@@ -179,7 +190,7 @@ func ConsumeAcctResponseMessage(ctx Context, key string, accts yodlee.AccountRes
 
 	putResults := IngestAcctResponses(ctx, key, accts)
 
-	ProducePutResults(ctx, storage.AcctResponseTopic, key, putResults, func(errInputs []yodlee.Account) any {
+	ProducePutResults(ctx, infra.AcctResponseTopic, key, putResults, func(errInputs []yodlee.Account) any {
 		return yodlee.AccountResponse{Account: errInputs}
 	})
 }
@@ -189,7 +200,7 @@ func ConsumeTxnResponseMessage(ctx Context, key string, txns yodlee.TransactionR
 
 	putResults := IngestTxnResponses(ctx, key, txns)
 
-	ProducePutResults(ctx, storage.TxnResponseTopic, key, putResults, func(errInputs []yodlee.TransactionWithDateTime) any {
+	ProducePutResults(ctx, infra.TxnResponseTopic, key, putResults, func(errInputs []yodlee.TransactionWithDateTime) any {
 		return yodlee.TransactionResponse{Transaction: errInputs}
 	})
 }
@@ -199,7 +210,7 @@ func ConsumeHoldResponseMessage(ctx Context, key string, holds yodlee.HoldingRes
 
 	putResults := IngestHoldResponses(ctx, key, holds)
 
-	ProducePutResults(ctx, storage.HoldResponseTopic, key, putResults, func(errInputs []yodlee.Holding) any {
+	ProducePutResults(ctx, infra.HoldResponseTopic, key, putResults, func(errInputs []yodlee.Holding) any {
 		return yodlee.HoldingResponse{Holding: errInputs}
 	})
 }

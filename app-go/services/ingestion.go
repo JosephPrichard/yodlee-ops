@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"sync"
 	"time"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	"yodleeops/yodlee"
 
@@ -38,7 +38,7 @@ func IngestCnctResponses(ctx Context, profileId string, response yodlee.Provider
 		}
 		cnct := OpsProviderAccount{
 			Data:         cnct,
-			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: storage.CnctResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.CnctResponseTopic},
 		}
 		putList = append(putList, PutInput[OpsProviderAccount]{Key: key.String(), Input: cnct})
 	}
@@ -63,7 +63,7 @@ func IngestAcctResponses(ctx Context, profileId string, response yodlee.AccountR
 		}
 		acct := OpsAccount{
 			Data:         acct,
-			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: storage.AcctResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.AcctResponseTopic},
 		}
 		putList = append(putList, PutInput[OpsAccount]{Key: key.String(), Input: acct})
 	}
@@ -88,7 +88,7 @@ func IngestHoldResponses(ctx Context, profileId string, response yodlee.HoldingR
 		}
 		hold := OpsHolding{
 			Data:         hold,
-			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: storage.HoldResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.HoldResponseTopic},
 		}
 		putList = append(putList, PutInput[OpsHolding]{Key: key.String(), Input: hold})
 	}
@@ -113,7 +113,7 @@ func IngestTxnResponses(ctx Context, profileId string, response yodlee.Transacti
 		}
 		txn := OpsTransaction{
 			Data:         txn,
-			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: storage.TxnResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.TxnResponseTopic},
 		}
 		putList = append(putList, PutInput[OpsTransaction]{Key: key.String(), Input: txn})
 	}
@@ -152,7 +152,7 @@ func IngestCnctRefreshes(ctx Context, profileId string, cncts []yodlee.DataExtra
 		} else {
 			cnct := OpsProviderAccountRefresh{
 				Data:         *cnct,
-				OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: storage.CnctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.CnctRefreshTopic},
 			}
 			putList = append(putList, PutInput[OpsProviderAccountRefresh]{Key: key.String(), Input: cnct})
 		}
@@ -185,7 +185,7 @@ func IngestAcctsRefreshes(ctx Context, profileId string, accts []yodlee.DataExtr
 		} else {
 			acct := OpsAccountRefresh{
 				Data:         *acct,
-				OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: storage.AcctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.AcctRefreshTopic},
 			}
 			putList = append(putList, PutInput[OpsAccountRefresh]{Key: key.String(), Input: acct})
 		}
@@ -213,7 +213,7 @@ func IngestHoldRefreshes(ctx Context, profileId string, holds []yodlee.DataExtra
 		}
 		hold := OpsHoldingRefresh{
 			Data:         hold,
-			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: storage.HoldRefreshTopic},
+			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.HoldRefreshTopic},
 		}
 		putList = append(putList, PutInput[OpsHoldingRefresh]{Key: key.String(), Input: hold})
 	}
@@ -249,7 +249,7 @@ func IngestTxnRefreshes(ctx Context, profileId string, txns []yodlee.DataExtract
 			}
 			txn := OpsTransactionRefresh{
 				Data:         *txn,
-				OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: storage.TxnRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.TxnRefreshTopic},
 			}
 			putList = append(putList, PutInput[OpsTransactionRefresh]{Key: key.String(), Input: txn})
 		}
@@ -302,7 +302,7 @@ func (o PutInput[T]) String() string {
 }
 
 // PutObjects uploads objects to a given Bucket async and returns any failed uploads when the task is joined
-func PutObjects[Input any](ctx Context, bucket storage.Bucket, inputObjects []PutInput[Input]) func() []PutResult[Input] {
+func PutObjects[Input any](ctx Context, bucket infra.Bucket, inputObjects []PutInput[Input]) func() []PutResult[Input] {
 	results := make([]PutResult[Input], len(inputObjects))
 
 	var wg sync.WaitGroup
@@ -414,7 +414,7 @@ func (wg *DeletesWaitGroup) AddResult(deleteResult DeleteResult) {
 	wg.lock.Unlock()
 }
 
-func (wg *DeletesWaitGroup) DeleteList(bucket storage.Bucket, listIDsChan chan ListResult) {
+func (wg *DeletesWaitGroup) DeleteList(bucket infra.Bucket, listIDsChan chan ListResult) {
 	wg.internal.Go(func() {
 		for listResult := range listIDsChan {
 			slog.InfoContext(wg.context, "deleting listed ids", "bucket", bucket, "listResult", listResult)
@@ -432,7 +432,7 @@ func (wg *DeletesWaitGroup) DeleteList(bucket storage.Bucket, listIDsChan chan L
 	})
 }
 
-func (wg *DeletesWaitGroup) deleteIDs(bucket storage.Bucket, keys []string) {
+func (wg *DeletesWaitGroup) deleteIDs(bucket infra.Bucket, keys []string) {
 	wg.internal.Go(func() {
 		deleteResult := DeleteObjects(wg.context, bucket, keys)
 		wg.AddResult(deleteResult)
@@ -481,7 +481,7 @@ func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 	acctsPrefixTable := listAccts.Wait()
 
 	for acctPrefix := range acctsPrefixTable {
-		for _, bucket := range []storage.Bucket{
+		for _, bucket := range []infra.Bucket{
 			ctx.S3Client.HoldBucket,
 			ctx.S3Client.TxnBucket,
 		} {
@@ -515,7 +515,7 @@ func DeleteAccts(ctx Context, keys []AcctKey) []DeleteResult {
 	deletes := makeDeleteSupervisor(ctx)
 
 	for acctMemPrefix := range acctMembPrefixes {
-		for _, bucket := range []storage.Bucket{
+		for _, bucket := range []infra.Bucket{
 			ctx.S3Client.HoldBucket,
 			ctx.S3Client.TxnBucket,
 		} {
@@ -530,8 +530,8 @@ func DeleteAccts(ctx Context, keys []AcctKey) []DeleteResult {
 }
 
 type Prefix struct {
-	Bucket storage.Bucket
-	Value  string
+	Bucket infra.Bucket `json:"bucket"`
+	Value  string       `json:"value"`
 }
 
 func (p Prefix) String() string {
@@ -556,7 +556,7 @@ func DeletePrefixes(ctx Context, prefixes map[Prefix]bool) []DeleteResult {
 }
 
 type ListResult struct {
-	Bucket storage.Bucket
+	Bucket infra.Bucket
 	Prefix string
 	Keys   []string
 	Err    error
@@ -564,7 +564,7 @@ type ListResult struct {
 
 // ListObjectsByPrefix lists all object keys for a certain prefix in a Bucket and streams each page of data through a channel as they come.
 // aws s3 API does not support multiple buckets/prefixes per call, so each Bucket prefix needs its own api call.
-func ListObjectsByPrefix(ctx Context, bucket storage.Bucket, prefix string) chan ListResult {
+func ListObjectsByPrefix(ctx Context, bucket infra.Bucket, prefix string) chan ListResult {
 	resultsChan := make(chan ListResult)
 
 	// paginate through all objects under the given prefix for a Bucket and send each page to the channel. closes when all pages have been walked
@@ -613,13 +613,13 @@ func ListObjectsByPrefix(ctx Context, bucket storage.Bucket, prefix string) chan
 }
 
 type DeleteResult struct {
-	Bucket storage.Bucket `json:"bucket"`
-	Prefix string         `json:"prefix"`
-	Keys   []string       `json:"keys"`
-	Err    error          `json:"err"`
+	Bucket infra.Bucket `json:"bucket"`
+	Prefix string       `json:"prefix"`
+	Keys   []string     `json:"keys"`
+	Err    error        `json:"err"`
 }
 
-func DeleteObjects(ctx Context, bucket storage.Bucket, keys []string) DeleteResult {
+func DeleteObjects(ctx Context, bucket infra.Bucket, keys []string) DeleteResult {
 	objectIDs := make([]s3types.ObjectIdentifier, 0, len(keys))
 	for _, key := range keys {
 		objectIDs = append(objectIDs, s3types.ObjectIdentifier{Key: aws.String(key)})

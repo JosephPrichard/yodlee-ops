@@ -2,7 +2,7 @@ package svc
 
 import (
 	"time"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	"yodleeops/yodlee"
 )
@@ -26,9 +26,9 @@ type YodleeInput interface {
 // Ops data types are wrappers for yodlee data types that add some additional context to the data type.
 
 type OpsFiMessage struct {
-	ProfileId   string        `json:"profileId"`
-	Timestamp   time.Time     `json:"timestamp"`
-	OriginTopic storage.Topic `json:"originTopic"`
+	ProfileId   string      `json:"profileId"`
+	Timestamp   time.Time   `json:"timestamp"`
+	OriginTopic infra.Topic `json:"originTopic"`
 }
 
 type OpsProviderAccountRefresh struct {
@@ -101,8 +101,8 @@ const (
 )
 
 type DeleteRetry struct {
-	Kind   string         `json:"kind"` // either 'list' or 'delete'
-	Bucket storage.Bucket `json:"bucket"`
-	Prefix string         `json:"prefix"`
-	Keys   []string       `json:"keys"`
+	Kind   string       `json:"kind"` // either 'list' or 'delete'
+	Bucket infra.Bucket `json:"bucket"`
+	Prefix string       `json:"prefix"`
+	Keys   []string     `json:"keys"`
 }

@@ -4,7 +4,7 @@ import (
 	"hash/fnv"
 	"slices"
 	"sync"
-	"yodleeops/storage"
+	"yodleeops/infra"
 )
 
 const MaxSubscribeMessages = 8
@@ -20,7 +20,7 @@ func hash(s string) uint64 {
 	return h.Sum64()
 }
 
-func (b *FiMessageBroadcaster) Broadcast(profileID string, topic storage.Topic, msg string) {
+func (b *FiMessageBroadcaster) Broadcast(profileID string, topic infra.Topic, msg string) {
 	profileIDHash := hash(profileID)
 	topicHash := hash(string(topic))
 
@@ -42,8 +42,8 @@ func (b *FiMessageBroadcaster) Broadcast(profileID string, topic storage.Topic, 
 }
 
 type SubscriberFilter struct {
-	Topics     []storage.Topic // allowlist for topics. receive all if empty.
-	ProfileIDs []string        // allowlist for profile ids.
+	Topics     []infra.Topic // allowlist for topics. receive all if empty.
+	ProfileIDs []string      // allowlist for profile ids.
 }
 
 type Subscriber struct {

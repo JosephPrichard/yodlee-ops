@@ -6,40 +6,13 @@ import (
 	"fmt"
 	"testing"
 	"time"
-	"yodleeops/storage"
-	"yodleeops/storage/fakes"
+	"yodleeops/infra"
 
 	"github.com/IBM/sarama"
 	saramaMocks "github.com/IBM/sarama/mocks"
-	"github.com/stretchr/testify/require"
-	"golang.org/x/exp/slices"
 
 	"yodleeops/yodlee"
 )
-
-type MockConsumers struct {
-	t         *testing.T
-	consumers []Consumer
-}
-
-func (c *MockConsumers) SimulateConsume(topic storage.Topic, key string, value any) {
-	v, err := json.Marshal(value)
-	require.NoError(c.t, err)
-
-	session := &fakes.SaramaSession{}
-	claim := &fakes.SaramaClaim{
-		MsgChan: make(chan *sarama.ConsumerMessage, 1),
-	}
-
-	msg := &sarama.ConsumerMessage{Key: []byte(key), Value: v}
-	claim.MsgChan <- msg
-	close(claim.MsgChan)
-
-	consumerIndex := slices.IndexFunc(c.consumers, func(consumer Consumer) bool { return consumer.Topic() == topic })
-
-	err = c.consumers[consumerIndex].ConsumeClaim(session, claim)
-	require.NoError(c.t, err)
-}
 
 func decodeProduceMsg[JSON any](msg *sarama.ProducerMessage) any {
 	v, err := msg.Value.Encode()
@@ -59,28 +32,28 @@ func decodeBroadcast(msg *sarama.ProducerMessage) any {
 		return err.Error()
 	}
 	var broadcast struct {
-		OriginTopic storage.Topic `json:"originTopic"`
+		OriginTopic infra.Topic `json:"originTopic"`
 	}
 	if err := json.Unmarshal(v, &broadcast); err != nil {
 		return fmt.Errorf("unmarshal broadcast message: %w", err)
 	}
 
 	switch broadcast.OriginTopic {
-	case storage.CnctResponseTopic:
+	case infra.CnctResponseTopic:
 		return decodeProduceMsg[BroadcastInput[OpsProviderAccount, yodlee.ProviderAccount]](msg)
-	case storage.AcctResponseTopic:
+	case infra.AcctResponseTopic:
 		return decodeProduceMsg[BroadcastInput[OpsAccount, yodlee.Account]](msg)
-	case storage.HoldResponseTopic:
+	case infra.HoldResponseTopic:
 		return decodeProduceMsg[BroadcastInput[OpsHolding, yodlee.Holding]](msg)
-	case storage.TxnResponseTopic:
+	case infra.TxnResponseTopic:
 		return decodeProduceMsg[BroadcastInput[OpsTransaction, yodlee.TransactionWithDateTime]](msg)
-	case storage.CnctRefreshTopic:
+	case infra.CnctRefreshTopic:
 		return decodeProduceMsg[BroadcastInput[OpsProviderAccountRefresh, yodlee.DataExtractsProviderAccount]](msg)
-	case storage.AcctRefreshTopic:
+	case infra.AcctRefreshTopic:
 		return decodeProduceMsg[BroadcastInput[OpsAccountRefresh, yodlee.DataExtractsAccount]](msg)
-	case storage.HoldRefreshTopic:
+	case infra.HoldRefreshTopic:
 		return decodeProduceMsg[BroadcastInput[OpsHoldingRefresh, yodlee.DataExtractsHolding]](msg)
-	case storage.TxnRefreshTopic:
+	case infra.TxnRefreshTopic:
 		return decodeProduceMsg[BroadcastInput[OpsTransactionRefresh, yodlee.DataExtractsTransaction]](msg)
 	default:
 		return fmt.Sprintf("decode producer message: unexpected broadcast origin topic: %s", msg.Topic)
@@ -88,35 +61,37 @@ func decodeBroadcast(msg *sarama.ProducerMessage) any {
 }
 
 func decodeProducerMessage(msg *sarama.ProducerMessage) any {
-	switch storage.Topic(msg.Topic) {
-	case storage.CnctResponseTopic:
+	switch infra.Topic(msg.Topic) {
+	case infra.CnctResponseTopic:
 		return decodeProduceMsg[yodlee.ProviderAccountResponse](msg)
-	case storage.AcctResponseTopic:
+	case infra.AcctResponseTopic:
 		return decodeProduceMsg[yodlee.AccountResponse](msg)
-	case storage.HoldResponseTopic:
+	case infra.HoldResponseTopic:
 		return decodeProduceMsg[yodlee.HoldingResponse](msg)
-	case storage.TxnResponseTopic:
+	case infra.TxnResponseTopic:
 		return decodeProduceMsg[yodlee.TransactionResponse](msg)
-	case storage.CnctRefreshTopic:
+	case infra.CnctRefreshTopic:
 		return decodeProduceMsg[[]yodlee.DataExtractsProviderAccount](msg)
-	case storage.AcctRefreshTopic:
+	case infra.AcctRefreshTopic:
 		return decodeProduceMsg[[]yodlee.DataExtractsAccount](msg)
-	case storage.HoldRefreshTopic:
+	case infra.HoldRefreshTopic:
 		return decodeProduceMsg[[]yodlee.DataExtractsHolding](msg)
-	case storage.TxnRefreshTopic:
+	case infra.TxnRefreshTopic:
 		return decodeProduceMsg[[]yodlee.DataExtractsTransaction](msg)
-	case storage.DeleteRetryTopic:
+	case infra.DeleteRetryTopic:
 		return decodeProduceMsg[DeleteResult](msg)
-	case storage.BroadcastTopic:
+	case infra.BroadcastTopic:
 		return decodeBroadcast(msg)
 	default:
 		return fmt.Sprintf("decode producer message: unexpected topic: %s", msg.Topic)
 	}
 }
 
-func ConsumeMockProducer(t *testing.T, mp *saramaMocks.AsyncProducer, count int) []any {
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second*2)
+func AwaitMockProducer(t *testing.T, mp *saramaMocks.AsyncProducer, count int) []any {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
 	defer cancel()
+
+	t.Logf("consuming mock producer messages: %v", count)
 
 	var messages []any
 
@@ -125,7 +100,7 @@ func ConsumeMockProducer(t *testing.T, mp *saramaMocks.AsyncProducer, count int)
 		case m := <-mp.Successes():
 			messages = append(messages, decodeProducerMessage(m))
 		case <-ctx.Done():
-			t.Fatalf("timed out while draining mock producer messages: %v", ctx.Err())
+			t.Fatalf("timed out while consuming mock producer messages: %v", ctx.Err())
 		}
 	}
 

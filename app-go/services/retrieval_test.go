@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
-	"yodleeops/storage"
+	"yodleeops/infra"
 	"yodleeops/testutil"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -16,8 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// setupRetrievalTest sets up a modular (INTEGRATION) test for S3 RETRIEVAL logic
 func setupRetrievalTest(t *testing.T) *State {
-	s3Client := testutil.NewVirtualS3Client(t)
+	s3Client := testutil.NewVirtualS3Client(t) // Virtualized S3
 
 	state := &State{S3Client: s3Client}
 	state.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
@@ -36,7 +37,7 @@ func TestGetListFiMetadataByProfileIDs(t *testing.T) {
 	for _, test := range []struct {
 		name           string
 		queries        []ListFiMetadataQuery
-		bucket         storage.Bucket
+		bucket         infra.Bucket
 		wantOpsGeneric []OpsFiMetadata
 	}{
 		{
@@ -159,7 +160,7 @@ func TestGetFiObject(t *testing.T) {
 		OpsFiMessage: OpsFiMessage{
 			ProfileId:   "p1",
 			Timestamp:   time.Date(2025, 6, 12, 0, 15, 00, 0, time.UTC),
-			OriginTopic: storage.TxnResponseTopic,
+			OriginTopic: infra.TxnResponseTopic,
 		},
 		Data: map[string]json.RawMessage{
 			"key": json.RawMessage(`"value"`),
@@ -187,7 +188,7 @@ func TestGetFiObject(t *testing.T) {
 		OpsFiMessage: OpsFiMessage{
 			ProfileId:   "p1",
 			Timestamp:   time.Date(2025, 6, 12, 0, 15, 00, 0, time.UTC),
-			OriginTopic: storage.TxnResponseTopic,
+			OriginTopic: infra.TxnResponseTopic,
 		},
 		Data: map[string]json.RawMessage{
 			"key": json.RawMessage(`"value"`),

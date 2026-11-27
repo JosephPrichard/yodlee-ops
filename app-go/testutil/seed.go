@@ -2,18 +2,20 @@ package testutil
 
 import (
 	"bytes"
-	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"testing"
-	"yodleeops/storage"
+	"time"
+	"yodleeops/infra"
 
+	"github.com/IBM/sarama"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/stretchr/testify/require"
 )
 
-func SeedS3Buckets(t *testing.T, s3Client *s3.Client, buckets storage.Buckets) {
+func SeedS3Buckets(t *testing.T, s3Client *s3.Client, buckets infra.Buckets) {
 	// clear all objects already in the bucket
-	for _, bucket := range []storage.Bucket{
+	for _, bucket := range []infra.Bucket{
 		buckets.CnctBucket,
 		buckets.AcctBucket,
 		buckets.HoldBucket,
@@ -60,7 +62,7 @@ func SeedS3Buckets(t *testing.T, s3Client *s3.Client, buckets storage.Buckets) {
 	// seed the bucket with data to test deletions AND to ensure that inserts handle existing keys properly
 	// "body" can be anything because insertion does not look at this information
 	for _, record := range []struct {
-		Bucket storage.Bucket
+		Bucket infra.Bucket
 		Key    string
 	}{
 		// CnctBucket
@@ -93,5 +95,55 @@ func SeedS3Buckets(t *testing.T, s3Client *s3.Client, buckets storage.Buckets) {
 			Body:   bytes.NewReader([]byte("test")),
 		})
 		require.NoError(t, err)
+	}
+}
+
+func CreateKafkaTopics(t *testing.T, topics []infra.Topic, kafkaConfig *sarama.Config) {
+	admin, err := sarama.NewClusterAdmin(KafkaContBrokers, kafkaConfig)
+	if err != nil {
+		t.Fatalf("create topics: failed to create cluster admin: %v", err)
+	}
+	defer admin.Close()
+
+	for _, topic := range topics {
+		topicDetail := &sarama.TopicDetail{
+			NumPartitions:     1,
+			ReplicationFactor: 1,
+		}
+		err := admin.DeleteTopic(string(topic))
+		if err != nil {
+			t.Fatalf("create topics: failed to delete topic %s: %v", topic, err)
+		}
+		err = admin.CreateTopic(string(topic), topicDetail, false)
+		if err != nil {
+			t.Fatalf("create topics: failed to create topic %s: %v", topic, err)
+		}
+	}
+
+	for {
+		select {
+		case <-time.After(time.Second):
+			t.Log("create topics: checking if topic creation is finished")
+
+			topicsMap, err := admin.ListTopics()
+			if err != nil {
+				t.Fatalf("create topics: failed to wait for topics creation %s: %v", topics, err)
+			}
+
+			isDoneCreating := true
+			for _, topic := range topics {
+				_, exists := topicsMap[string(topic)]
+				if !exists {
+					isDoneCreating = false
+				}
+			}
+
+			if isDoneCreating {
+				t.Logf("create topics: %+v creation succeeded", topics)
+				return
+			}
+		case <-t.Context().Done():
+			t.Fatalf("create topics: timed out: %v", t.Context().Err())
+		}
 	}
 }

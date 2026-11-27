@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	"github.com/IBM/sarama"
 	"github.com/google/uuid"
@@ -14,12 +14,12 @@ import (
 
 type ConsumerHandler[Value any] struct {
 	groupID string
-	topic   storage.Topic
+	topic   infra.Topic
 	state   *State
 	handler func(Context, string, Value)
 }
 
-func (consumer *ConsumerHandler[Value]) Topic() storage.Topic {
+func (consumer *ConsumerHandler[Value]) Topic() infra.Topic {
 	return consumer.topic
 }
 
@@ -42,11 +42,12 @@ func (consumer *ConsumerHandler[Value]) ConsumeClaim(session sarama.ConsumerGrou
 		ctx := context.WithValue(context.Background(), "trace", uuid.NewString())
 
 		start := time.Now()
-		slog.InfoContext(ctx, "read message from kafka topic", "topic", consumer.topic, "key", strKey)
+		slog.InfoContext(ctx, "Kafka: read message from kafka topic",
+			"topic", consumer.topic, "kafkaPartition", message.Partition, "kafkaOffset", message.Offset, "key", strKey)
 
 		var data Value
 		if err := json.Unmarshal(message.Value, &data); err != nil {
-			slog.ErrorContext(ctx, "failed to unmarshal message", "type", fmt.Sprintf("%T", data),
+			slog.ErrorContext(ctx, "Kafka: failed to unmarshal message", "type", fmt.Sprintf("%T", data),
 				"topic", consumer.topic, "key", strKey, "message", string(message.Value))
 			continue
 		}
@@ -56,7 +57,8 @@ func (consumer *ConsumerHandler[Value]) ConsumeClaim(session sarama.ConsumerGrou
 		consumer.handler(serviceCtx, strKey, data)
 		session.MarkMessage(message, "")
 
-		slog.InfoContext(ctx, "consumed message from kafka topic", "topic", consumer.topic, "key", strKey, "elapsed", time.Since(start).String())
+		slog.InfoContext(ctx, "Kafka: consumed message from kafka topic", "topic", consumer.topic,
+			"kafkaPartition", message.Partition, "kafkaOffset", message.Offset, "key", strKey, "elapsed", time.Since(start).String())
 	}
 	return nil
 }

@@ -1,4 +1,4 @@
-package storage
+package infra
 
 import (
 	"context"
@@ -18,12 +18,17 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
+const (
+	ProfileLocal = "LOCAL"
+	ProfileTest  = "TEST"
+	ProfileUat   = "UAT"
+)
+
 type Config struct {
 	AwsEndpoint      string
 	AwsDefaultRegion string
 
-	// a special flag to tell the app to use hardcoded credentials when connecting to local
-	IsLocal bool
+	ActiveProfile string
 
 	KafkaBrokers []string
 
@@ -43,6 +48,11 @@ func NewConfig() Config {
 		envMap[kv[0]] = kv[1]
 	}
 
+	activeProfile := envMap["ACTIVE_PROFILE"]
+	if activeProfile == "" {
+		activeProfile = ProfileLocal
+	}
+
 	return Config{
 		AwsEndpoint:      envMap["AWS_ENDPOINT"],
 		AwsDefaultRegion: envMap["AWS_DEFAULT_REGION"],
@@ -51,6 +61,7 @@ func NewConfig() Config {
 		AcctBucket:       envMap["ACCT_BUCKET"],
 		HoldBucket:       envMap["HOLD_BUCKET"],
 		TxnBucket:        envMap["TXN_BUCKET"],
+		ActiveProfile:    activeProfile,
 	}
 }
 
@@ -71,7 +82,7 @@ func NewS3SDK(cfg Config) *s3.Client {
 	awsOpts := []func(*config.LoadOptions) error{
 		config.WithRegion(cfg.AwsDefaultRegion),
 	}
-	if cfg.IsLocal {
+	if cfg.ActiveProfile == ProfileLocal {
 		staticCreds := credentials.NewStaticCredentialsProvider("testing", "testing", "")
 		awsOpts = append(awsOpts, config.WithCredentialsProvider(staticCreds))
 		slog.Info("configured static localstack credentials provider", "credentials", staticCreds)
@@ -109,12 +120,12 @@ func NewS3Client(config Config, s3Client *s3.Client) S3Client {
 	}
 }
 
-func NewSaramaConfig(config Config) *sarama.Config {
+func NewKafkaConfig(config Config) *sarama.Config {
 	kafkaConfig := sarama.NewConfig()
 	kafkaConfig.Version = sarama.V3_0_0_0 // using 3.5.1 in infra, this value just needs to be older.
 	kafkaConfig.Producer.Return.Errors = true
 
-	if config.IsLocal {
+	if config.ActiveProfile == ProfileLocal {
 		slog.Info("configured kafka client without credentials")
 	} else {
 		kafkaConfig.Net.SASL.Enable = true
@@ -127,7 +138,7 @@ func NewSaramaConfig(config Config) *sarama.Config {
 	return kafkaConfig
 }
 
-func NewSaramaProducer(kafkaBrokers []string, kafkaConfig *sarama.Config) sarama.AsyncProducer {
+func NewKafkaProducer(kafkaBrokers []string, kafkaConfig *sarama.Config) sarama.AsyncProducer {
 	producer, err := sarama.NewAsyncProducer(kafkaBrokers, kafkaConfig)
 	if err != nil {
 		log.Fatalf("failed to create kafka producer: %v", err)
@@ -152,25 +163,36 @@ func (p *IAMTokenProvider) Token() (*sarama.AccessToken, error) {
 	return &sarama.AccessToken{Token: token}, nil
 }
 
-// CreateKafkaTopics script to create all topics on startup. this config is a bit easier to manage than the auto create topics property
-func CreateKafkaTopics(kafkaBrokers []string, kafkaConfig *sarama.Config) {
-	admin, err := sarama.NewClusterAdmin(kafkaBrokers, kafkaConfig)
+// CreateKafkaTopics is a Script to create all topics on startup.
+// This config is easier to manage than the auto create topics property, but it needs to be modified to support increasing partitions
+func CreateKafkaTopics(serverConfig Config, kafkaConfig *sarama.Config) {
+	admin, err := sarama.NewClusterAdmin(serverConfig.KafkaBrokers, kafkaConfig)
 	if err != nil {
-		log.Fatalf("failed to create cluster admin: %v", err)
+		log.Fatalf("create topics: failed to create cluster admin: %v", err)
 	}
 	defer admin.Close()
+
 	for _, topic := range TopicList {
-		err := admin.CreateTopic(string(topic), &sarama.TopicDetail{
-			NumPartitions:     16,
-			ReplicationFactor: 2, // 2 brokers.
-		}, false)
+		kafkaConfig := TopicConfigs[serverConfig.ActiveProfile][topic]
+
+		topicDetail := &sarama.TopicDetail{
+			NumPartitions:     kafkaConfig.Partitions,
+			ReplicationFactor: kafkaConfig.Replication,
+		}
+		err := admin.CreateTopic(string(topic), topicDetail, false)
 		if err != nil {
 			if errors.Is(err, sarama.ErrTopicAlreadyExists) {
-				slog.Info("topic already exists", "topic", topic)
-				continue
+				slog.Info("create topics: topic already exists", "topic", topic)
+			} else {
+				log.Fatalf("create topics: failed to create topic %s: %v", topic, err)
 			}
-			log.Fatalf("failed to create topic %s: %v", topic, err)
 		}
-		slog.Info("created topic", "topic", topic)
+
+		err = admin.CreatePartitions(string(topic), kafkaConfig.Partitions, nil, false)
+		if err != nil {
+			log.Fatalf("create topics: failed to create topic %s partitions %d: %v", topic, kafkaConfig.Partitions, err)
+		}
+
+		slog.Info("create topics: success", "topic", topic, "kafkaConfig", kafkaConfig)
 	}
 }

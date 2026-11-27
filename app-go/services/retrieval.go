@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -72,7 +72,7 @@ type ListFiMetadataResult struct {
 	Cursor        []string        `json:"cursor"`
 }
 
-func ListFiMetadataByProfileIDs(appCtx Context, bucket storage.Bucket, queries []ListFiMetadataQuery) (ListFiMetadataResult, error) {
+func ListFiMetadataByProfileIDs(appCtx Context, bucket infra.Bucket, queries []ListFiMetadataQuery) (ListFiMetadataResult, error) {
 	nestedOpsFiMetadata := make([][]OpsFiMetadata, len(queries))
 
 	var cursorsLock sync.Mutex
@@ -106,7 +106,7 @@ func ListFiMetadataByProfileIDs(appCtx Context, bucket storage.Bucket, queries [
 	return ListFiMetadataResult{OpsFiMetadata: opsFiMetadata, Cursor: cursor}, nil
 }
 
-func ListFiMetadataByPrefix(ctx Context, bucket storage.Bucket, prefix string, cursor string) ([]OpsFiMetadata, string, error) {
+func ListFiMetadataByPrefix(ctx Context, bucket infra.Bucket, prefix string, cursor string) ([]OpsFiMetadata, string, error) {
 	var continuationToken *string
 	if cursor != "" {
 		continuationToken = aws.String(cursor)
@@ -151,7 +151,7 @@ func ListFiMetadataByPrefix(ctx Context, bucket storage.Bucket, prefix string, c
 
 var ErrKeyNotFound = errors.New("key not found")
 
-func GetFiObject(ctx Context, bucket storage.Bucket, key string) (OpsFiGeneric, error) {
+func GetFiObject(ctx Context, bucket infra.Bucket, key string) (OpsFiGeneric, error) {
 	object, err := ctx.S3Client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: bucket.String(),
 		Key:    aws.String(key),

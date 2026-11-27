@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"yodleeops/infra"
+	"yodleeops/infra/fakes"
 	openapi "yodleeops/openapi/sources"
-	"yodleeops/storage"
-	"yodleeops/storage/fakes"
 	"yodleeops/testutil"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -26,37 +26,6 @@ import (
 )
 
 const TestAuthorizationToken = "Bearer <TOKEN>"
-
-func scanEvents(resp *http.Response, wantEvents int) []string {
-	var events []string
-	if wantEvents == 0 {
-		return events
-	}
-
-	event := ""
-	count := 0
-
-	scan := bufio.NewScanner(resp.Body)
-	for scan.Scan() {
-		line := scan.Text()
-		if line == "" {
-			continue
-		}
-		if event == "" {
-			event = line + "\n"
-		} else {
-			event += line + "\n"
-			events = append(events, event)
-			count++
-			event = ""
-		}
-		if count >= wantEvents {
-			break
-		}
-	}
-
-	return events
-}
 
 func TestStreamFiObjectLogs(t *testing.T) {
 	state := &State{
@@ -80,11 +49,11 @@ func TestStreamFiObjectLogs(t *testing.T) {
 	defer resp.Body.Close()
 
 	go func() {
-		state.FiMessageBroadcaster.Broadcast("profile1", storage.HoldRefreshTopic, "event1")
-		state.FiMessageBroadcaster.Broadcast("profile2", storage.HoldResponseTopic, "event2")
-		state.FiMessageBroadcaster.Broadcast("profile3", storage.TxnRefreshTopic, "event3")
-		state.FiMessageBroadcaster.Broadcast("profile1", storage.TxnResponseTopic, "event4")
-		state.FiMessageBroadcaster.Broadcast("profile4", storage.CnctRefreshTopic, "event5")
+		state.FiMessageBroadcaster.Broadcast("profile1", infra.HoldRefreshTopic, "event1")
+		state.FiMessageBroadcaster.Broadcast("profile2", infra.HoldResponseTopic, "event2")
+		state.FiMessageBroadcaster.Broadcast("profile3", infra.TxnRefreshTopic, "event3")
+		state.FiMessageBroadcaster.Broadcast("profile1", infra.TxnResponseTopic, "event4")
+		state.FiMessageBroadcaster.Broadcast("profile4", infra.CnctRefreshTopic, "event5")
 	}()
 
 	wantEvents := []string{
@@ -111,7 +80,7 @@ func TestHandleListFiMessages(t *testing.T) {
 
 	badState := &State{S3Client: s3Client}
 	fakes.SetBadS3Client(&badState.S3Client, fakes.BadS3Config{
-		FailListPrefix: map[storage.Bucket]string{
+		FailListPrefix: map[infra.Bucket]string{
 			s3Client.AcctBucket: "p1/1/10",
 			s3Client.CnctBucket: "p1",
 		},
@@ -333,7 +302,7 @@ func TestHandleGetFiObject(t *testing.T) {
 			wantOpsGeneric: openapi.FiObject{
 				ProfileId:   "p1",
 				Timestamp:   time.Date(2025, 6, 12, 0, 15, 00, 0, time.UTC),
-				OriginTopic: string(storage.TxnResponseTopic),
+				OriginTopic: string(infra.TxnResponseTopic),
 				Data:        map[string]jx.Raw{"key": jx.Raw("\"value\"")},
 			},
 			wantStatusCode: http.StatusOK,
@@ -372,4 +341,35 @@ func TestHandleGetFiObject(t *testing.T) {
 			}
 		})
 	}
+}
+
+func scanEvents(resp *http.Response, wantEvents int) []string {
+	var events []string
+	if wantEvents == 0 {
+		return events
+	}
+
+	event := ""
+	count := 0
+
+	scan := bufio.NewScanner(resp.Body)
+	for scan.Scan() {
+		line := scan.Text()
+		if line == "" {
+			continue
+		}
+		if event == "" {
+			event = line + "\n"
+		} else {
+			event += line + "\n"
+			events = append(events, event)
+			count++
+			event = ""
+		}
+		if count >= wantEvents {
+			break
+		}
+	}
+
+	return events
 }

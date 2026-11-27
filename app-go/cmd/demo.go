@@ -7,7 +7,7 @@ import (
 	"math/rand"
 	"strconv"
 	"time"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	"github.com/IBM/sarama"
 	"github.com/brianvoe/gofakeit/v6"
@@ -781,8 +781,8 @@ func makeHoldResponses(n int) yodlee.HoldingResponse {
 
 var Period = time.Second * 1
 
-func ExecuteDemoProducer(serverConfig storage.Config, kafkaConfig *sarama.Config) {
-	producer := storage.NewSaramaProducer(serverConfig.KafkaBrokers, kafkaConfig)
+func ExecuteDemoProducer(serverConfig infra.Config, kafkaConfig *sarama.Config) {
+	producer := infra.NewKafkaProducer(serverConfig.KafkaBrokers, kafkaConfig)
 	defer producer.Close()
 
 	slog.Info("starting yodlee ops, starting test producer", "serverConfig", serverConfig, "kafkaConfig", fmt.Sprintf("%+v", kafkaConfig))
@@ -791,35 +791,35 @@ func ExecuteDemoProducer(serverConfig storage.Config, kafkaConfig *sarama.Config
 	for range ticker.C {
 		topicKind := rand.Intn(8)
 
-		var topic storage.Topic
+		var topic infra.Topic
 		var value any
 
 		n := rand.Intn(10)
 
 		switch topicKind {
 		case 0:
-			topic = storage.CnctRefreshTopic
+			topic = infra.CnctRefreshTopic
 			value = makeCnctRefreshes(n)
 		case 1:
-			topic = storage.AcctRefreshTopic
+			topic = infra.AcctRefreshTopic
 			value = makeAcctRefreshes(n)
 		case 2:
-			topic = storage.TxnRefreshTopic
+			topic = infra.TxnRefreshTopic
 			value = makeTxnRefreshes(n)
 		case 3:
-			topic = storage.HoldRefreshTopic
+			topic = infra.HoldRefreshTopic
 			value = makeHoldRefreshes(n)
 		case 4:
-			topic = storage.CnctResponseTopic
+			topic = infra.CnctResponseTopic
 			value = makeCnctResponses(n)
 		case 5:
-			topic = storage.AcctResponseTopic
+			topic = infra.AcctResponseTopic
 			value = makeAcctResponses(n)
 		case 6:
-			topic = storage.TxnResponseTopic
+			topic = infra.TxnResponseTopic
 			value = makeTxnResponses(n)
 		case 7:
-			topic = storage.HoldResponseTopic
+			topic = infra.HoldResponseTopic
 			value = makeHoldResponses(n)
 		default:
 			continue

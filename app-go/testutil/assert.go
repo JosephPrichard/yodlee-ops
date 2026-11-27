@@ -9,7 +9,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"testing"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	"google.golang.org/protobuf/testing/protocmp"
 
@@ -27,7 +27,7 @@ func Equal[T any](t *testing.T, expected, actual T, opts ...cmp.Option) {
 }
 
 type WantObject[JSON any] struct {
-	Bucket storage.Bucket
+	Bucket infra.Bucket
 	Key    string
 	Value  JSON
 }
@@ -44,7 +44,7 @@ func DecodeGzipJSON[JSON any](r io.Reader, decoded *JSON) error {
 	return nil
 }
 
-func AssertObjects[JSON any](t *testing.T, s3Client *storage.S3Client, objects []WantObject[JSON], opts ...cmp.Option) {
+func AssertObjects[JSON any](t *testing.T, s3Client *infra.S3Client, objects []WantObject[JSON], opts ...cmp.Option) {
 	opts = append([]cmp.Option{protocmp.Transform()}, opts...)
 
 	t.Helper()
@@ -75,14 +75,14 @@ func AssertObjects[JSON any](t *testing.T, s3Client *storage.S3Client, objects [
 }
 
 type WantKey struct {
-	Bucket storage.Bucket
+	Bucket infra.Bucket
 	Key    string
 }
 
-func GetAllKeys(t *testing.T, s3Client storage.S3Client) []WantKey {
+func GetAllKeys(t *testing.T, s3Client infra.S3Client) []WantKey {
 	var keys []WantKey
 
-	for _, bucket := range []storage.Bucket{
+	for _, bucket := range []infra.Bucket{
 		s3Client.CnctBucket,
 		s3Client.AcctBucket,
 		s3Client.TxnBucket,

@@ -2,13 +2,13 @@ package svc
 
 import (
 	"testing"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	"github.com/stretchr/testify/assert"
 )
 
 func TestParseOpsFiMetadata(t *testing.T) {
-	buckets := storage.Buckets{
+	buckets := infra.Buckets{
 		CnctBucket: "cnct-bucket",
 		AcctBucket: "acct-bucket",
 		HoldBucket: "hold-bucket",
@@ -16,7 +16,7 @@ func TestParseOpsFiMetadata(t *testing.T) {
 	}
 	for _, test := range []struct {
 		name        string
-		bucket      storage.Bucket
+		bucket      infra.Bucket
 		key         string
 		expectError bool
 		validateFn  func(t *testing.T, o *OpsFiMetadata)

@@ -4,24 +4,24 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-	"yodleeops/storage"
+	"yodleeops/infra"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
 type BadS3 struct {
-	storage.S3API
+	infra.S3API
 	BadS3Config
 }
 
 type BadS3Config struct {
 	FailPutKey     string
 	FailGetKey     string
-	FailListPrefix map[storage.Bucket]string
+	FailListPrefix map[infra.Bucket]string
 	FailDeleteKeys map[string]bool
 }
 
-func SetBadS3Client(s3Client *storage.S3Client, cfg BadS3Config) {
+func SetBadS3Client(s3Client *infra.S3Client, cfg BadS3Config) {
 	goodS3Client := s3Client.S3API
 	s3Client.S3API = &BadS3{S3API: goodS3Client, BadS3Config: cfg}
 }
@@ -41,7 +41,7 @@ func (s *BadS3) GetObject(ctx context.Context, params *s3.GetObjectInput, optFns
 }
 
 func (s *BadS3) ListObjectsV2(ctx context.Context, params *s3.ListObjectsV2Input, optFns ...func(*s3.Options)) (*s3.ListObjectsV2Output, error) {
-	prefixFailList := s.FailListPrefix[storage.Bucket(*params.Bucket)]
+	prefixFailList := s.FailListPrefix[infra.Bucket(*params.Bucket)]
 	if prefixFailList == *params.Prefix {
 		return nil, fmt.Errorf("stub: failed to list objects: %s", *params.Prefix)
 	}
