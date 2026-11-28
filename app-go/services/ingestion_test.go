@@ -554,13 +554,13 @@ func TestIngest_PutFailure(t *testing.T) {
 		}
 		putResults := IngestCnctResponses(stateCtx, "p1", input)
 
-		want := []PutCnctResult{
+		want := []PutResult[OpsProviderAccount]{
 			{
 				Key:   failKey,
 				Input: OpsProviderAccount{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctResponseTopic}, Data: input.ProviderAccount[0]},
 			},
 		}
-		testutil.Equal(t, want, putResults, putResultOpts[PutCnctResult]()...)
+		testutil.Equal(t, want, putResults, putResultOpts[PutResult[OpsProviderAccount]]()...)
 	})
 
 	t.Run("AcctResponse", func(t *testing.T) {
@@ -580,13 +580,13 @@ func TestIngest_PutFailure(t *testing.T) {
 		}
 		putResults := IngestAcctResponses(stateCtx, "p1", input)
 
-		want := []PutAcctResult{
+		want := []PutResult[OpsAccount]{
 			{
 				Key:   failKey,
 				Input: OpsAccount{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctResponseTopic}, Data: input.Account[0]},
 			},
 		}
-		testutil.Equal(t, want, putResults, putResultOpts[PutAcctResult]()...)
+		testutil.Equal(t, want, putResults, putResultOpts[PutResult[OpsAccount]]()...)
 	})
 
 	t.Run("HoldResponse", func(t *testing.T) {
@@ -606,13 +606,13 @@ func TestIngest_PutFailure(t *testing.T) {
 		}
 		putResults := IngestHoldResponses(stateCtx, "p1", input)
 
-		want := []PutHoldResult{
+		want := []PutResult[OpsHolding]{
 			{
 				Key:   failKey,
 				Input: OpsHolding{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldResponseTopic}, Data: input.Holding[0]},
 			},
 		}
-		testutil.Equal(t, want, putResults, putResultOpts[PutHoldResult]()...)
+		testutil.Equal(t, want, putResults, putResultOpts[PutResult[OpsHolding]]()...)
 	})
 
 	t.Run("TxnResponse", func(t *testing.T) {
@@ -632,13 +632,13 @@ func TestIngest_PutFailure(t *testing.T) {
 		}
 		putResults := IngestTxnResponses(stateCtx, "p1", input)
 
-		want := []PutTxnResult{
+		want := []PutResult[OpsTransaction]{
 			{
 				Key:   failKey,
 				Input: OpsTransaction{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnResponseTopic}, Data: input.Transaction[0]},
 			},
 		}
-		testutil.Equal(t, want, putResults, putResultOpts[PutTxnResult]()...)
+		testutil.Equal(t, want, putResults, putResultOpts[PutResult[OpsTransaction]]()...)
 	})
 
 	t.Run("CnctRefresh", func(t *testing.T) {
@@ -655,7 +655,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		}
 		result := IngestCnctRefreshes(stateCtx, "p1", input)
 
-		want := CnctRefreshResult{
+		want := RefreshResult[OpsProviderAccountRefresh]{
 			PutResults: []PutResult[OpsProviderAccountRefresh]{
 				{
 					Key:   failKey,
@@ -682,7 +682,7 @@ func TestIngest_PutFailure(t *testing.T) {
 
 		result := IngestAcctsRefreshes(stateCtx, "p1", input)
 
-		want := AcctRefreshResult{
+		want := RefreshResult[OpsAccountRefresh]{
 			PutResults: []PutResult[OpsAccountRefresh]{
 				{
 					Key:   failKey,
@@ -709,7 +709,7 @@ func TestIngest_PutFailure(t *testing.T) {
 
 		result := IngestHoldRefreshes(stateCtx, "p1", input)
 
-		want := HoldRefreshResult{
+		want := RefreshResult[OpsHoldingRefresh]{
 			PutResults: []PutResult[OpsHoldingRefresh]{
 				{
 					Key:   failKey,
@@ -736,7 +736,7 @@ func TestIngest_PutFailure(t *testing.T) {
 
 		result := IngestTxnRefreshes(stateCtx, "p1", input)
 
-		want := TxnRefreshResult{
+		want := RefreshResult[OpsTransactionRefresh]{
 			PutResults: []PutResult[OpsTransactionRefresh]{
 				{
 					Key:   failKey,

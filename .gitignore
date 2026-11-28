@@ -30,6 +30,7 @@ envs
 
 # Generated sources
 app-go/openapi/sources
+app-go/external/yodlee
 
 *.ps1
 

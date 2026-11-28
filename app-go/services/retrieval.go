@@ -73,9 +73,9 @@ type ListFiMetadataResult struct {
 }
 
 func ListFiMetadataByProfileIDs(appCtx Context, bucket infra.Bucket, queries []ListFiMetadataQuery) (ListFiMetadataResult, error) {
-	nestedOpsFiMetadata := make([][]OpsFiMetadata, len(queries))
+	var lock sync.Mutex
 
-	var cursorsLock sync.Mutex
+	nestedOpsFiMetadata := make([][]OpsFiMetadata, len(queries))
 	cursors := make(map[string]string, len(queries))
 
 	eg, egCtx := errgroup.WithContext(appCtx)
@@ -85,11 +85,11 @@ func ListFiMetadataByProfileIDs(appCtx Context, bucket infra.Bucket, queries []L
 			if err != nil {
 				return fmt.Errorf("list metadata job index=%d: %w", i, err)
 			}
-			nestedOpsFiMetadata[i] = opsFiMetadata
 
-			cursorsLock.Lock()
+			lock.Lock()
+			nestedOpsFiMetadata[i] = opsFiMetadata
 			cursors[pair.ProfileID] = nextCursor
-			cursorsLock.Unlock()
+			lock.Unlock()
 
 			return nil
 		})
@@ -157,8 +157,7 @@ func GetFiObject(ctx Context, bucket infra.Bucket, key string) (OpsFiGeneric, er
 		Key:    aws.String(key),
 	})
 	if err != nil {
-		var nsk *types.NoSuchKey
-		if errors.As(err, &nsk) {
+		if _, ok := errors.AsType[*types.NoSuchKey](err); ok {
 			return OpsFiGeneric{}, ErrKeyNotFound
 		}
 		return OpsFiGeneric{}, fmt.Errorf("get object %s/%s: %w", bucket, key, err)

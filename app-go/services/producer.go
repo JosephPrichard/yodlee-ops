@@ -51,20 +51,20 @@ func ProduceDeleteErrors(ctx Context, profileId string, deleteErrs []DeleteResul
 	}
 }
 
-type BroadcastInput[Wrap YodleeWrapper[Inner], Inner YodleeInput] struct {
+type BroadcastInput[Inner YodleeInput] struct {
 	// content of the fi messages, data extracts, response, etc.
-	FiMessages  []Wrap      `json:"messages"`
-	OriginTopic infra.Topic `json:"originTopic"`
+	FiMessages  []OpsFiWrapper[Inner] `json:"messages"`
+	OriginTopic infra.Topic           `json:"originTopic"`
 }
 
-func ProducePutResults[Wrap YodleeWrapper[Inner], Inner YodleeInput](
+func ProducePutResults[Inner YodleeInput](
 	ctx Context,
 	topic infra.Topic,
 	key string,
-	putResults []PutResult[Wrap],
+	putResults []PutResult[OpsFiWrapper[Inner]],
 	mapInputs func([]*Inner) any,
 ) {
-	var successUploads []Wrap
+	var successUploads []OpsFiWrapper[Inner]
 	var errInputs []*Inner
 
 	for _, putErr := range putResults {
@@ -79,7 +79,7 @@ func ProducePutResults[Wrap YodleeWrapper[Inner], Inner YodleeInput](
 		// write success uploads with a small wrapper describing the Topic the upload originally came from (for broadcasting).
 		produceJsonMessage(ctx, JsonMessage{
 			Topic: infra.BroadcastTopic,
-			Value: BroadcastInput[Wrap, Inner]{FiMessages: successUploads, OriginTopic: topic},
+			Value: BroadcastInput[Inner]{FiMessages: successUploads, OriginTopic: topic},
 		})
 	}
 	if len(errInputs) > 0 {
@@ -107,7 +107,7 @@ func produceJsonMessage(ctx Context, message JsonMessage) {
 
 	messages := &sarama.ProducerMessage{
 		Key:   sarama.ByteEncoder(message.Key),
-		Topic: string(message.Topic),
+		Topic: message.Topic,
 		Value: sarama.ByteEncoder(inputBytes),
 	}
 	select {

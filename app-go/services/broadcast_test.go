@@ -10,19 +10,19 @@ import (
 func TestFiMessageBroadcaster(t *testing.T) {
 	b := FiMessageBroadcaster{}
 
-	ch1 := b.Subscribe(SubscriberFilter{
+	ch1, unsub1 := b.Subscribe(SubscriberFilter{
 		ProfileIDs: []string{"profile1"},
 		Topics:     []infra.Topic{"topic1"},
 	})
-	ch2 := b.Subscribe(SubscriberFilter{
+	ch2, unsub2 := b.Subscribe(SubscriberFilter{
 		ProfileIDs: []string{"profile2"},
 		Topics:     []infra.Topic{"topic2"},
 	})
-	ch3 := b.Subscribe(SubscriberFilter{
+	ch3, unsub3 := b.Subscribe(SubscriberFilter{
 		ProfileIDs: []string{"profile1"},
 		Topics:     []infra.Topic{"topic1", "topic2"},
 	})
-	ch4 := b.Subscribe(SubscriberFilter{
+	ch4, unsub4 := b.Subscribe(SubscriberFilter{
 		ProfileIDs: []string{"profile1"},
 	})
 
@@ -30,12 +30,12 @@ func TestFiMessageBroadcaster(t *testing.T) {
 	b.Broadcast("profile2", "topic2", "msg2")
 	b.Broadcast("profile1", "topic2", "msg3")
 
-	b.Unsubscribe(ch3)
+	unsub3()
 	b.Broadcast("profile1", "topic2", "msg4")
 
-	b.Unsubscribe(ch1)
-	b.Unsubscribe(ch2)
-	b.Unsubscribe(ch4)
+	unsub1()
+	unsub2()
+	unsub4()
 
 	var msgTable [][]string
 	for _, ch := range []chan string{ch1, ch2, ch3, ch4} {

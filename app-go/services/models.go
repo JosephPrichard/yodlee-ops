@@ -30,69 +30,29 @@ type OpsFiMessage struct {
 	OriginTopic infra.Topic `json:"originTopic"`
 }
 
-type OpsProviderAccountRefresh struct {
+type OpsFiWrapper[Data YodleeInput] struct {
 	OpsFiMessage
-	Data *yodlee.DataExtractsProviderAccount `json:"data"`
+	Data *Data `json:"data"`
 }
 
-type OpsAccountRefresh struct {
-	OpsFiMessage
-	Data *yodlee.DataExtractsAccount `json:"data"`
-}
+func (r OpsFiWrapper[Data]) Inner() *Data      { return r.Data }
+func (r OpsFiWrapper[Data]) ProfileID() string { return r.OpsFiMessage.ProfileID }
 
-type OpsHoldingRefresh struct {
-	OpsFiMessage
-	Data *yodlee.DataExtractsHolding `json:"data"`
-}
+type OpsProviderAccountRefresh = OpsFiWrapper[yodlee.DataExtractsProviderAccount]
 
-type OpsTransactionRefresh struct {
-	OpsFiMessage
-	Data *yodlee.DataExtractsTransaction `json:"data"`
-}
+type OpsAccountRefresh = OpsFiWrapper[yodlee.DataExtractsAccount]
 
-type OpsProviderAccount struct {
-	OpsFiMessage
-	Data *yodlee.ProviderAccount `json:"data"`
-}
+type OpsHoldingRefresh = OpsFiWrapper[yodlee.DataExtractsHolding]
 
-type OpsAccount struct {
-	OpsFiMessage
-	Data *yodlee.Account `json:"data"`
-}
+type OpsTransactionRefresh = OpsFiWrapper[yodlee.DataExtractsTransaction]
 
-type OpsHolding struct {
-	OpsFiMessage
-	Data *yodlee.Holding `json:"data"`
-}
+type OpsProviderAccount = OpsFiWrapper[yodlee.ProviderAccount]
 
-type OpsTransaction struct {
-	OpsFiMessage
-	Data *yodlee.TransactionWithDateTime `json:"data"`
-}
+type OpsAccount = OpsFiWrapper[yodlee.Account]
 
-func (r OpsProviderAccountRefresh) Inner() *yodlee.DataExtractsProviderAccount {
-	return r.Data
-}
-func (r OpsAccountRefresh) Inner() *yodlee.DataExtractsAccount { return r.Data }
-func (r OpsHoldingRefresh) Inner() *yodlee.DataExtractsHolding { return r.Data }
-func (r OpsTransactionRefresh) Inner() *yodlee.DataExtractsTransaction {
-	return r.Data
-}
+type OpsHolding = OpsFiWrapper[yodlee.Holding]
 
-func (r OpsProviderAccount) Inner() *yodlee.ProviderAccount     { return r.Data }
-func (r OpsAccount) Inner() *yodlee.Account                     { return r.Data }
-func (r OpsHolding) Inner() *yodlee.Holding                     { return r.Data }
-func (r OpsTransaction) Inner() *yodlee.TransactionWithDateTime { return r.Data }
-
-func (r OpsProviderAccountRefresh) ProfileID() string { return r.OpsFiMessage.ProfileID }
-func (r OpsAccountRefresh) ProfileID() string         { return r.OpsFiMessage.ProfileID }
-func (r OpsHoldingRefresh) ProfileID() string         { return r.OpsFiMessage.ProfileID }
-func (r OpsTransactionRefresh) ProfileID() string     { return r.OpsFiMessage.ProfileID }
-
-func (r OpsProviderAccount) ProfileID() string { return r.OpsFiMessage.ProfileID }
-func (r OpsAccount) ProfileID() string         { return r.OpsFiMessage.ProfileID }
-func (r OpsHolding) ProfileID() string         { return r.OpsFiMessage.ProfileID }
-func (r OpsTransaction) ProfileID() string     { return r.OpsFiMessage.ProfileID }
+type OpsTransaction = OpsFiWrapper[yodlee.TransactionWithDateTime]
 
 const (
 	DeleteKind = "delete"
@@ -104,4 +64,20 @@ type DeleteRetry struct {
 	Bucket infra.Bucket `json:"bucket"`
 	Prefix string       `json:"prefix"`
 	Keys   []string     `json:"keys"`
+}
+
+func wrapProviderAccounts(providerAccounts []*yodlee.ProviderAccount) any {
+	return yodlee.ProviderAccountResponse{ProviderAccount: providerAccounts}
+}
+
+func wrapAccounts(accounts []*yodlee.Account) any {
+	return yodlee.AccountResponse{Account: accounts}
+}
+
+func wrapHoldings(holdings []*yodlee.Holding) any {
+	return yodlee.HoldingResponse{Holding: holdings}
+}
+
+func wrapTransactions(transactions []*yodlee.TransactionWithDateTime) any {
+	return yodlee.TransactionResponse{Transaction: transactions}
 }

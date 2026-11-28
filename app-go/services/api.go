@@ -75,8 +75,9 @@ func (h *FiOpsSecurityHandler) HandleBearerAuth(ctx context.Context, _ openapi.O
 	return h.AuthorizeToken(ctx, t.Token)
 }
 
-func FFormatEvent(w io.Writer, topic string, msg string) {
-	fmt.Fprintf(w, "event: %s\ndata: %s\n\n", topic, msg)
+func FFormatEvent(f http.Flusher, w io.Writer, topic string, msg string) {
+	_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", topic, msg)
+	f.Flush()
 }
 
 func (state *State) StreamFiObjectLogs(w http.ResponseWriter, r *http.Request) {
@@ -117,28 +118,24 @@ func (state *State) StreamFiObjectLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	FFormatEvent(w, "meta", "init")
-	f.Flush()
+	FFormatEvent(f, w, "meta", "init")
 
-	subChan := state.FiMessageBroadcaster.Subscribe(SubscriberFilter{Topics: topics, ProfileIDs: profileIDs})
-
-	go func() {
-		defer state.FiMessageBroadcaster.Unsubscribe(subChan)
-		<-ctx.Done()
-	}()
+	subChan, unsubscribe := state.FiMessageBroadcaster.Subscribe(SubscriberFilter{Topics: topics, ProfileIDs: profileIDs})
+	defer unsubscribe()
 
 	ticker := time.NewTicker(15 * time.Second)
 	for {
 		select {
+		case <-ctx.Done():
+			return
 		case msg, ok := <-subChan:
 			if !ok {
 				return
 			}
-			FFormatEvent(w, "log", msg)
+			FFormatEvent(f, w, "log", msg)
 		case <-ticker.C:
-			FFormatEvent(w, "meta", "ping")
+			FFormatEvent(f, w, "meta", "ping")
 		}
-		f.Flush()
 	}
 }
 

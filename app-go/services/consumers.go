@@ -124,7 +124,7 @@ func consumerLoop(ctx context.Context, kafkaBrokers []string, config *sarama.Con
 	topics := []string{consumer.Topic()}
 	for {
 		if err := consumerGroup.Consume(ctx, topics, consumer); err != nil {
-			slog.ErrorContext(ctx, "failed to start consumer group", "consumer", fmt.Sprintf("%+v", consumer), "err", err)
+			slog.ErrorContext(ctx, "Consumer: failed to start consumer group", "consumer", fmt.Sprintf("%+v", consumer), "err", err)
 		}
 		// stop consumer loop when context is canceled.
 		if ctx.Err() != nil {
@@ -134,88 +134,72 @@ func consumerLoop(ctx context.Context, kafkaBrokers []string, config *sarama.Con
 	}
 }
 
-func ConsumeCnctRefreshMessage(ctx Context, key string, cncts []*yodlee.DataExtractsProviderAccount) {
-	slog.InfoContext(ctx, "handling cnct refresh messages", "cncts", cncts)
+func ConsumeRefreshMessage[Data YodleeInput](
+	ctx Context,
+	originTopic infra.Topic,
+	key string,
+	payload []*Data,
+	ingest func(ctx Context, profileId string, data []*Data) RefreshResult[OpsFiWrapper[Data]],
+) {
+	slog.InfoContext(ctx, "Consumer: handling refresh messages", "topic", originTopic, "payload", payload)
 
-	result := IngestCnctRefreshes(ctx, key, cncts)
-	slog.InfoContext(ctx, "completed cnct refresh ingestion", "putResults", result.PutResults, "deleteErrs", result.DeleteErrors)
+	result := ingest(ctx, key, payload)
+	slog.InfoContext(ctx, "Consumer: completed refresh ingestion", "topic", originTopic, "putResults", result.PutResults, "deleteErrs", result.DeleteErrors)
 
-	ProducePutResults(ctx, infra.CnctRefreshTopic, key, result.PutResults, nil)
+	ProducePutResults(ctx, originTopic, key, result.PutResults, nil)
 	ProduceDeleteErrors(ctx, key, result.DeleteErrors)
+}
+
+func ConsumeCnctRefreshMessage(ctx Context, key string, cncts []*yodlee.DataExtractsProviderAccount) {
+	ConsumeRefreshMessage(ctx, infra.CnctRefreshTopic, key, cncts, IngestCnctRefreshes)
 }
 
 func ConsumeAcctRefreshMessage(ctx Context, key string, accts []*yodlee.DataExtractsAccount) {
-	slog.InfoContext(ctx, "handling acct refresh messages", "accts", accts)
-
-	result := IngestAcctsRefreshes(ctx, key, accts)
-	slog.InfoContext(ctx, "completed acct refresh ingestion", "putResults", result.PutResults, "deleteErrs", result.DeleteErrors)
-
-	ProducePutResults(ctx, infra.AcctRefreshTopic, key, result.PutResults, nil)
-	ProduceDeleteErrors(ctx, key, result.DeleteErrors)
+	ConsumeRefreshMessage(ctx, infra.AcctRefreshTopic, key, accts, IngestAcctsRefreshes)
 }
 
 func ConsumeTxnRefreshMessage(ctx Context, key string, txns []*yodlee.DataExtractsTransaction) {
-	slog.InfoContext(ctx, "handling txn refresh messages", "txns", txns)
-
-	result := IngestTxnRefreshes(ctx, key, txns)
-	slog.InfoContext(ctx, "completed txn refresh ingestion", "putResults", result.PutResults, "deleteErrs", result.DeleteErrors)
-
-	ProducePutResults(ctx, infra.TxnRefreshTopic, key, result.PutResults, nil)
-	ProduceDeleteErrors(ctx, key, result.DeleteErrors)
+	ConsumeRefreshMessage(ctx, infra.TxnRefreshTopic, key, txns, IngestTxnRefreshes)
 }
 
 func ConsumeHoldRefreshMessage(ctx Context, key string, holds []*yodlee.DataExtractsHolding) {
-	slog.InfoContext(ctx, "handling hold refresh messages", "holds", holds)
-
-	result := IngestHoldRefreshes(ctx, key, holds)
-	slog.InfoContext(ctx, "completed hold refresh ingestion", "putResults", result.PutResults, "deleteErrs", result.DeleteErrors)
-
-	ProducePutResults(ctx, infra.HoldRefreshTopic, key, result.PutResults, nil)
-	ProduceDeleteErrors(ctx, key, result.DeleteErrors)
+	ConsumeRefreshMessage(ctx, infra.HoldRefreshTopic, key, holds, IngestHoldRefreshes)
 }
 
-func ConsumeCnctResponseMessage(ctx Context, key string, cncts yodlee.ProviderAccountResponse) {
-	slog.InfoContext(ctx, "handling cnct response messages", "cncts", cncts)
+func ConsumeResponseMessage[Payload any, Data YodleeInput](
+	ctx Context,
+	originTopic infra.Topic,
+	key string,
+	payload *Payload,
+	ingest func(ctx Context, profileId string, data *Payload) []PutResult[OpsFiWrapper[Data]],
+	mapInputs func([]*Data) any,
+) {
+	slog.InfoContext(ctx, "Consumer: handling response message", "topic", originTopic, "payload", payload)
 
-	putResults := IngestCnctResponses(ctx, key, &cncts)
+	putResults := ingest(ctx, key, payload)
+	slog.InfoContext(ctx, "Consumer: completed response ingestion", "topic", originTopic, "payload", payload, "putResults", putResults)
 
-	ProducePutResults(ctx, infra.CnctResponseTopic, key, putResults, func(errInputs []*yodlee.ProviderAccount) any {
-		return yodlee.ProviderAccountResponse{ProviderAccount: errInputs}
-	})
+	ProducePutResults(ctx, originTopic, key, putResults, mapInputs)
 }
 
-func ConsumeAcctResponseMessage(ctx Context, key string, accts yodlee.AccountResponse) {
-	slog.InfoContext(ctx, "handling acct response messages", "accts", accts)
-
-	putResults := IngestAcctResponses(ctx, key, &accts)
-
-	ProducePutResults(ctx, infra.AcctResponseTopic, key, putResults, func(errInputs []*yodlee.Account) any {
-		return yodlee.AccountResponse{Account: errInputs}
-	})
+func ConsumeCnctResponseMessage(ctx Context, key string, response yodlee.ProviderAccountResponse) {
+	ConsumeResponseMessage(ctx, infra.CnctResponseTopic, key, &response, IngestCnctResponses, wrapProviderAccounts)
 }
 
-func ConsumeTxnResponseMessage(ctx Context, key string, txns yodlee.TransactionResponse) {
-	slog.InfoContext(ctx, "handling txn response messages", "txns", txns)
-
-	putResults := IngestTxnResponses(ctx, key, &txns)
-
-	ProducePutResults(ctx, infra.TxnResponseTopic, key, putResults, func(errInputs []*yodlee.TransactionWithDateTime) any {
-		return yodlee.TransactionResponse{Transaction: errInputs}
-	})
+func ConsumeAcctResponseMessage(ctx Context, key string, response yodlee.AccountResponse) {
+	ConsumeResponseMessage(ctx, infra.AcctResponseTopic, key, &response, IngestAcctResponses, wrapAccounts)
 }
 
-func ConsumeHoldResponseMessage(ctx Context, key string, holds yodlee.HoldingResponse) {
-	slog.InfoContext(ctx, "handling hold response messages", "holds", holds)
+func ConsumeTxnResponseMessage(ctx Context, key string, response yodlee.TransactionResponse) {
+	ConsumeResponseMessage(ctx, infra.TxnResponseTopic, key, &response, IngestTxnResponses, wrapTransactions)
+}
 
-	putResults := IngestHoldResponses(ctx, key, &holds)
-
-	ProducePutResults(ctx, infra.HoldResponseTopic, key, putResults, func(errInputs []*yodlee.Holding) any {
-		return yodlee.HoldingResponse{Holding: errInputs}
-	})
+func ConsumeHoldResponseMessage(ctx Context, key string, response yodlee.HoldingResponse) {
+	ConsumeResponseMessage(ctx, infra.HoldResponseTopic, key, &response, IngestHoldResponses, wrapHoldings)
 }
 
 func ConsumeDeleteRetryMessage(ctx Context, key string, deleteRetries []DeleteRetry) {
-	slog.InfoContext(ctx, "handling delete recovery messages", "deleteRetries", deleteRetries)
+	slog.InfoContext(ctx, "Consumer: handling delete recovery messages", "deleteRetries", deleteRetries)
 
 	deleteErrors := IngestDeleteRetries(ctx, deleteRetries)
 	ProduceDeleteErrors(ctx, key, deleteErrors)
@@ -230,12 +214,12 @@ func ConsumeBroadcastMessage(ctx Context, _ string, broadcast BroadcastOutput) {
 	for _, binaryMsg := range broadcast.FiMessages {
 		var opsFiMessage OpsFiMessage
 		if err := json.Unmarshal(binaryMsg, &opsFiMessage); err != nil {
-			slog.ErrorContext(ctx, "failed to unmarshal broadcast message opsFiMessage", "err", err)
+			slog.ErrorContext(ctx, "Consumer: failed to unmarshal broadcast message opsFiMessage", "err", err)
 			continue
 		}
 
 		strMsg := string(binaryMsg)
-		slog.InfoContext(ctx, "broadcasting message", "Topic", opsFiMessage.OriginTopic, "message", strMsg)
+		slog.InfoContext(ctx, "Consumer: broadcasting message", "Topic", opsFiMessage.OriginTopic, "message", strMsg)
 		ctx.FiMessageBroadcaster.Broadcast(opsFiMessage.ProfileID, opsFiMessage.OriginTopic, strMsg)
 	}
 }

@@ -52,7 +52,7 @@ type Subscriber struct {
 	profileIDs []uint64
 }
 
-func (b *FiMessageBroadcaster) Subscribe(filter SubscriberFilter) chan string {
+func (b *FiMessageBroadcaster) Subscribe(filter SubscriberFilter) (chan string, func()) {
 	var topics []uint64
 	var profileIDS []uint64
 
@@ -75,7 +75,11 @@ func (b *FiMessageBroadcaster) Subscribe(filter SubscriberFilter) chan string {
 	b.subscribers = append(b.subscribers, Subscriber{ch: ch, topics: topics, profileIDs: profileIDS})
 	b.lock.Unlock()
 
-	return ch
+	unsubscribe := func() {
+		b.Unsubscribe(ch)
+	}
+
+	return ch, unsubscribe
 }
 
 func (b *FiMessageBroadcaster) Unsubscribe(removeCh chan string) {
