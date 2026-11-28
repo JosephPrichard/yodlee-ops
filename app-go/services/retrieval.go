@@ -132,7 +132,7 @@ func ListFiMetadataByPrefix(ctx Context, bucket infra.Bucket, prefix string, cur
 			Key:          *obj.Key,
 			LastModified: *obj.LastModified,
 		}
-		if err := metadataRecord.ParseOpsFiMetadata(ctx.S3Client.Buckets, bucket, *obj.Key); err != nil {
+		if err := metadataRecord.ParseOpsFiMetadata(ctx.S3Client.BucketsConfig, bucket, *obj.Key); err != nil {
 			slog.ErrorContext(ctx, "failed to parse ops fi metadata record", "key", *obj.Key, "err", err)
 		} else {
 			opsFiMetadata = append(opsFiMetadata, metadataRecord)

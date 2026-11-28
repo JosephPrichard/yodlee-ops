@@ -36,7 +36,7 @@ func IngestCnctResponses(ctx Context, profileId string, response *yodlee.Provide
 		key := CnctKey{ProfileId: profileId, CnctID: cnct.ID, UpdtTs: cnct.LastUpdated}
 		cnct := OpsProviderAccount{
 			Data:         cnct,
-			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.CnctResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: ctx.KafkaConfig.CnctResponseTopic.Name},
 		}
 		putList = append(putList, PutInput[OpsProviderAccount]{Key: key.String(), Input: cnct})
 	}
@@ -63,7 +63,7 @@ func IngestAcctResponses(ctx Context, profileId string, response *yodlee.Account
 		key := AcctKey{ProfileId: profileId, CnctID: acct.ProviderAccountID, AcctID: acct.ID, UpdtTs: acct.LastUpdated}
 		acct := OpsAccount{
 			Data:         acct,
-			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.AcctResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: ctx.KafkaConfig.AcctResponseTopic.Name},
 		}
 		putList = append(putList, PutInput[OpsAccount]{Key: key.String(), Input: acct})
 	}
@@ -90,7 +90,7 @@ func IngestHoldResponses(ctx Context, profileId string, response *yodlee.Holding
 		key := HoldKey{ProfileId: profileId, AcctID: hold.AccountID, HoldID: hold.ID, UpdtTs: hold.LastUpdated}
 		hold := OpsHolding{
 			Data:         hold,
-			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.HoldResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: ctx.KafkaConfig.HoldResponseTopic.Name},
 		}
 		putList = append(putList, PutInput[OpsHolding]{Key: key.String(), Input: hold})
 	}
@@ -117,7 +117,7 @@ func IngestTxnResponses(ctx Context, profileId string, response *yodlee.Transact
 		key := TxnKey{ProfileId: profileId, AcctID: txn.AccountID, TxnID: txn.ID, TxnDt: txn.Date}
 		txn := OpsTransaction{
 			Data:         txn,
-			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.TxnResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: ctx.KafkaConfig.TxnResponseTopic.Name},
 		}
 		putList = append(putList, PutInput[OpsTransaction]{Key: key.String(), Input: txn})
 	}
@@ -150,7 +150,7 @@ func IngestCnctRefreshes(ctx Context, profileId string, cncts []*yodlee.DataExtr
 		} else {
 			cnct := OpsProviderAccountRefresh{
 				Data:         cnct,
-				OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.CnctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: ctx.KafkaConfig.CnctRefreshTopic.Name},
 			}
 			putList = append(putList, PutInput[OpsProviderAccountRefresh]{Key: key.String(), Input: cnct})
 		}
@@ -181,7 +181,7 @@ func IngestAcctsRefreshes(ctx Context, profileId string, accts []*yodlee.DataExt
 		} else {
 			acct := OpsAccountRefresh{
 				Data:         acct,
-				OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.AcctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: ctx.KafkaConfig.AcctRefreshTopic.Name},
 			}
 			putList = append(putList, PutInput[OpsAccountRefresh]{Key: key.String(), Input: acct})
 		}
@@ -208,7 +208,7 @@ func IngestHoldRefreshes(ctx Context, profileId string, holds []*yodlee.DataExtr
 		key := HoldKey{ProfileId: profileId, AcctID: h.AccountID, HoldID: h.ID, UpdtTs: h.LastUpdated}
 		hold := OpsHoldingRefresh{
 			Data:         h,
-			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.HoldRefreshTopic},
+			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: ctx.KafkaConfig.HoldRefreshTopic.Name},
 		}
 		putList = append(putList, PutInput[OpsHoldingRefresh]{Key: key.String(), Input: hold})
 	}
@@ -239,7 +239,7 @@ func IngestTxnRefreshes(ctx Context, profileId string, txns []*yodlee.DataExtrac
 			key := TxnKey{ProfileId: profileId, AcctID: txn.AccountID, TxnID: txn.ID, TxnDt: txn.Date}
 			txn := OpsTransactionRefresh{
 				Data:         txn,
-				OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.TxnRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: ctx.KafkaConfig.TxnRefreshTopic.Name},
 			}
 			putList = append(putList, PutInput[OpsTransactionRefresh]{Key: key.String(), Input: txn})
 		}
@@ -311,7 +311,7 @@ func PutObjects[Input any](ctx Context, bucket infra.Bucket, inputObjects []PutI
 				Body:   bytes.NewReader(body),
 			})
 			if err != nil {
-				slog.ErrorContext(ctx, "failed to upload object to s3", "Key", object.Key, "bucket", bucket, "err", err)
+				slog.ErrorContext(ctx, "failed to upload object to s3", "key", object.Key, "bucket", bucket, "error", err)
 			} else {
 				slog.InfoContext(ctx, "uploaded object to s3", "bucket", bucket, "key", object.Key, "bytes", len(body))
 			}
@@ -337,7 +337,7 @@ func PutObjects[Input any](ctx Context, bucket infra.Bucket, inputObjects []PutI
 		if len(errs) == 0 {
 			slog.InfoContext(ctx, "finished put objects call", "count", putCount)
 		} else {
-			slog.ErrorContext(ctx, "finished put objects call", "errs", errs)
+			slog.ErrorContext(ctx, "finished put objects call", "errs", fmt.Sprintf("%+v", errs))
 		}
 		return results
 	}

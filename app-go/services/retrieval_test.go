@@ -160,7 +160,7 @@ func TestGetFiObject(t *testing.T) {
 		OpsFiMessage: OpsFiMessage{
 			ProfileID:   "p1",
 			Timestamp:   time.Date(2025, 6, 12, 0, 15, 00, 0, time.UTC),
-			OriginTopic: infra.TxnResponseTopic,
+			OriginTopic: testutil.TxnResponseTopic,
 		},
 		Data: map[string]json.RawMessage{
 			"key": json.RawMessage(`"value"`),
@@ -188,7 +188,7 @@ func TestGetFiObject(t *testing.T) {
 		OpsFiMessage: OpsFiMessage{
 			ProfileID:   "p1",
 			Timestamp:   time.Date(2025, 6, 12, 0, 15, 00, 0, time.UTC),
-			OriginTopic: infra.TxnResponseTopic,
+			OriginTopic: testutil.TxnResponseTopic,
 		},
 		Data: map[string]json.RawMessage{
 			"key": json.RawMessage(`"value"`),

@@ -2,11 +2,8 @@ package infra
 
 import (
 	"context"
-	"errors"
 	"log"
 	"log/slog"
-	"os"
-	"strings"
 
 	"github.com/IBM/sarama"
 
@@ -18,57 +15,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-const (
-	ProfileLocal = "LOCAL"
-	ProfileTest  = "TEST"
-	ProfileUat   = "UAT"
-)
-
-type Config struct {
-	AwsEndpoint      string
-	AwsDefaultRegion string
-
-	ActiveProfile string
-
-	KafkaBrokers []string
-
-	CnctBucket string
-	AcctBucket string
-	HoldBucket string
-	TxnBucket  string
-}
-
-func NewConfig() Config {
-	envMap := make(map[string]string)
-	for _, env := range os.Environ() {
-		kv := strings.SplitN(env, "=", 2)
-		if len(kv) != 2 {
-			continue
-		}
-		envMap[kv[0]] = kv[1]
-	}
-
-	activeProfile := envMap["ACTIVE_PROFILE"]
-	if activeProfile == "" {
-		activeProfile = ProfileLocal
-	}
-
-	return Config{
-		AwsEndpoint:      envMap["AWS_ENDPOINT"],
-		AwsDefaultRegion: envMap["AWS_DEFAULT_REGION"],
-		KafkaBrokers:     strings.Split(envMap["KAFKA_BROKERS"], ","),
-		CnctBucket:       envMap["CNCT_BUCKET"],
-		AcctBucket:       envMap["ACCT_BUCKET"],
-		HoldBucket:       envMap["HOLD_BUCKET"],
-		TxnBucket:        envMap["TXN_BUCKET"],
-		ActiveProfile:    activeProfile,
-	}
-}
-
 type S3Client struct {
 	S3API
 	PaginationLen *int32
-	Buckets
+	BucketsConfig
 }
 
 type S3API interface {
@@ -104,19 +54,18 @@ func NewS3SDK(cfg Config) *s3.Client {
 		})
 	}
 
-	return s3.NewFromConfig(awsCfg, s3Opts...)
+	s3Sdk := s3.NewFromConfig(awsCfg, s3Opts...)
+
+	CreateBuckets(s3Sdk, BucketsConfigMap[cfg.ActiveProfile])
+
+	return s3Sdk
 }
 
 func NewS3Client(config Config, s3Client *s3.Client) S3Client {
 	return S3Client{
 		S3API:         s3Client,
 		PaginationLen: nil,
-		Buckets: Buckets{
-			CnctBucket: Bucket(config.CnctBucket),
-			AcctBucket: Bucket(config.AcctBucket),
-			HoldBucket: Bucket(config.HoldBucket),
-			TxnBucket:  Bucket(config.TxnBucket),
-		},
+		BucketsConfig: BucketsConfigMap[config.ActiveProfile],
 	}
 }
 
@@ -163,34 +112,46 @@ func (p *IAMTokenProvider) Token() (*sarama.AccessToken, error) {
 	return &sarama.AccessToken{Token: token}, nil
 }
 
-// CreateKafkaTopics is a Script to create all topics on startup.
+func CreateBuckets(s3Sdk *s3.Client, bucketsConfig BucketsConfig) {
+	for _, bucket := range []Bucket{
+		bucketsConfig.CnctBucket,
+		bucketsConfig.AcctBucket,
+		bucketsConfig.TxnBucket,
+		bucketsConfig.HoldBucket,
+	} {
+		if _, err := s3Sdk.CreateBucket(context.Background(), &s3.CreateBucketInput{
+			Bucket: bucket.StringPtr(),
+		}); err != nil {
+			slog.Warn("create buckets: failed to create bucket", "bucket", bucket, "error", err)
+		}
+	}
+}
+
+// CreateKafkaTopics is a script to create all topics on startup.
 // This config is easier to manage than the auto create topics property, but it needs to be modified to support increasing partitions
-func CreateKafkaTopics(serverConfig Config, kafkaConfig *sarama.Config) {
-	admin, err := sarama.NewClusterAdmin(serverConfig.KafkaBrokers, kafkaConfig)
+func CreateKafkaTopics(config Config, kafkaConfig *sarama.Config) {
+	admin, err := sarama.NewClusterAdmin(config.KafkaBrokers, kafkaConfig)
 	if err != nil {
 		log.Fatalf("create topics: failed to create cluster admin: %v", err)
 	}
 	defer admin.Close()
 
-	for _, topic := range TopicList {
-		kafkaConfig := TopicConfigs[serverConfig.ActiveProfile][topic]
+	consumerConfig := KafkaConfigMap[config.ActiveProfile]
 
+	for _, topicConfig := range consumerConfig.TopicConfigs() {
+		topic := topicConfig.Name
 		topicDetail := &sarama.TopicDetail{
-			NumPartitions:     kafkaConfig.Partitions,
-			ReplicationFactor: kafkaConfig.Replication,
+			NumPartitions:     topicConfig.Partitions,
+			ReplicationFactor: topicConfig.Replication,
 		}
 		err := admin.CreateTopic(topic, topicDetail, false)
 		if err != nil {
-			if errors.Is(err, sarama.ErrTopicAlreadyExists) {
-				slog.Info("create topics: topic already exists", "topic", topic)
-			} else {
-				log.Fatalf("create topics: failed to create topic %s: %v", topic, err)
-			}
+			slog.Warn("create topics: failed to create topic", "topic", topic, "error", err)
 		}
 
-		err = admin.CreatePartitions(topic, kafkaConfig.Partitions, nil, false)
+		_ = admin.CreatePartitions(topic, topicConfig.Partitions, nil, false)
 		if err != nil {
-			log.Fatalf("create topics: failed to create topic %s partitions %d: %v", topic, kafkaConfig.Partitions, err)
+			slog.Warn("create topics: failed to create topic with partitions", "topic", topic, "topicConfig", topicConfig, "error", err)
 		}
 
 		slog.Info("create topics: success", "topic", topic, "kafkaConfig", kafkaConfig)

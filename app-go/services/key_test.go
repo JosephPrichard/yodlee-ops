@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseOpsFiMetadata(t *testing.T) {
-	buckets := infra.Buckets{
+	buckets := infra.BucketsConfig{
 		CnctBucket: "cnct-bucket",
 		AcctBucket: "acct-bucket",
 		HoldBucket: "hold-bucket",

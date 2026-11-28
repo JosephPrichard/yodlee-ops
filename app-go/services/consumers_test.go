@@ -37,23 +37,23 @@ var (
 
 // setupConsumersTest sets up a modular (INTEGRATION) test for the consumer
 func setupConsumersTest(t *testing.T) consumersTestContext {
-	kafkaTest := testutil.NewKafkaTest(t, infra.TopicList) // Virtualized Kafka
+	kafkaTest := testutil.NewKafkaTest(t, testutil.TestKafkaConfig.Topics()) // Virtualized Kafka
 
-	consumerConfig := testutil.NewTestKafkaConsumerConfig(t)                  // Virtualized Kafka Consumer
-	mockProducer := saramaMocks.NewAsyncProducer(t, testutil.TestKafkaConfig) // Mock Kafka Producer
-	s3Client := testutil.NewVirtualS3Client(t)                                // Virtualized S3
+	mockProducer := saramaMocks.NewAsyncProducer(t, testutil.TestSaramaConfig) // Mock Kafka Producer
+	s3Client := testutil.NewVirtualS3Client(t)                                 // Virtualized S3
 
 	state := &State{
 		S3Client:             s3Client,
 		FiMessageBroadcaster: &FiMessageBroadcaster{},
+		KafkaConfig:          testutil.TestKafkaConfig,
 		Producer:             mockProducer,
 		GetTime: func() time.Time {
 			return StaticTimestamp
 		},
 	}
-	StartConsumers(t.Context(), testutil.KafkaContBrokers, testutil.TestKafkaConfig, &consumerConfig, state)
+	StartConsumers(t.Context(), testutil.KafkaContBrokers, testutil.TestSaramaConfig, testutil.TestKafkaConfig, state)
 
-	kafkaTest.WaitConsumers(consumerConfig.Groups())
+	kafkaTest.WaitConsumers(testutil.TestKafkaConfig.Groups())
 
 	return consumersTestContext{state: state, kafkaTest: kafkaTest, mockProducer: mockProducer}
 }
@@ -127,90 +127,92 @@ var (
 	}
 )
 
+var kafkaConfig = testutil.TestKafkaConfig
+
 var wantBroadcastMsgs = []any{
 	map[string]any{
-		"originTopic": infra.CnctRefreshTopic,
+		"originTopic": testutil.CnctRefreshTopic,
 		"messages": []any{
 			map[string]any{
 				"profileId":   "p1",
-				"originTopic": infra.CnctRefreshTopic,
+				"originTopic": testutil.CnctRefreshTopic,
 				"data":        asJson(ProviderAccountRefresh),
 				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
 	map[string]any{
-		"originTopic": infra.AcctRefreshTopic,
+		"originTopic": testutil.AcctRefreshTopic,
 		"messages": []any{
 			map[string]any{
 				"profileId":   "p1",
-				"originTopic": infra.AcctRefreshTopic,
+				"originTopic": testutil.AcctRefreshTopic,
 				"data":        asJson(AccountRefresh),
 				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
 	map[string]any{
-		"originTopic": infra.HoldRefreshTopic,
+		"originTopic": testutil.HoldRefreshTopic,
 		"messages": []any{
 			map[string]any{
 				"profileId":   "p1",
-				"originTopic": infra.HoldRefreshTopic,
+				"originTopic": testutil.HoldRefreshTopic,
 				"data":        asJson(HoldingRefresh),
 				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
 	map[string]any{
-		"originTopic": infra.TxnRefreshTopic,
+		"originTopic": testutil.TxnRefreshTopic,
 		"messages": []any{
 			map[string]any{
 				"profileId":   "p1",
-				"originTopic": infra.TxnRefreshTopic,
+				"originTopic": testutil.TxnRefreshTopic,
 				"data":        asJson(TransactionRefresh),
 				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
 	map[string]any{
-		"originTopic": infra.CnctResponseTopic,
+		"originTopic": testutil.CnctResponseTopic,
 		"messages": []any{
 			map[string]any{
 				"profileId":   "p1",
-				"originTopic": infra.CnctResponseTopic,
+				"originTopic": testutil.CnctResponseTopic,
 				"data":        asJson(ProviderAccountResponse),
 				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
 	map[string]any{
-		"originTopic": infra.AcctResponseTopic,
+		"originTopic": testutil.AcctResponseTopic,
 		"messages": []any{
 			map[string]any{
 				"profileId":   "p1",
-				"originTopic": infra.AcctResponseTopic,
+				"originTopic": testutil.AcctResponseTopic,
 				"data":        asJson(AccountResponse),
 				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
 	map[string]any{
-		"originTopic": infra.HoldResponseTopic,
+		"originTopic": testutil.HoldResponseTopic,
 		"messages": []any{
 			map[string]any{
 				"profileId":   "p1",
-				"originTopic": infra.HoldResponseTopic,
+				"originTopic": testutil.HoldResponseTopic,
 				"data":        asJson(HoldingResponse),
 				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
 	map[string]any{
-		"originTopic": infra.TxnResponseTopic,
+		"originTopic": testutil.TxnResponseTopic,
 		"messages": []any{
 			map[string]any{
 				"profileId":   "p1",
-				"originTopic": infra.TxnResponseTopic,
+				"originTopic": testutil.TxnResponseTopic,
 				"data":        asJson(TransactionResponse),
 				"timestamp":   StaticTimestampStr,
 			},
@@ -231,36 +233,36 @@ func init() {
 func wantIngestedKeys(aws infra.S3Client) []testutil.WantKey {
 	// removed keys are commented.
 	return []testutil.WantKey{
-		{Bucket: aws.CnctBucket, Key: "p1/1/10/2025-06-12"},
-		{Bucket: aws.CnctBucket, Key: "p1/1/10/2025-06-13"},
-		{Bucket: aws.CnctBucket, Key: "p1/1/20/2025-06-14"},
-		//{Bucket: infra.CnctBucket, Key: "p1/1/30/2025-06-15"},
-		{Bucket: aws.CnctBucket, Key: "p1/1/99/2025-06-13"},
-		{Bucket: aws.CnctBucket, Key: "p1/1/77/2025-06-13"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-12"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-13"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+		//{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/99/2025-06-13"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/77/2025-06-13"},
 
 		// AcctBucket
-		{Bucket: aws.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
-		{Bucket: aws.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
-		{Bucket: aws.AcctBucket, Key: "p2/1/20/200/2025-06-14"},
-		{Bucket: aws.AcctBucket, Key: "p2/1/30/400/2025-06-15"},
-		{Bucket: aws.AcctBucket, Key: "p1/1/99/999/2025-06-13"},
-		{Bucket: aws.AcctBucket, Key: "p1/1/77/777/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-12"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/99/999/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/77/777/2025-06-13"},
 
 		// HoldBucket
-		{Bucket: aws.HoldBucket, Key: "p1/1/100/1000/2025-06-12"},
-		{Bucket: aws.HoldBucket, Key: "p1/1/100/1000/2025-06-13"},
-		{Bucket: aws.HoldBucket, Key: "p2/1/100/1000/2025-06-14"},
-		{Bucket: aws.HoldBucket, Key: "p2/1/200/2000/2025-06-15"},
-		{Bucket: aws.HoldBucket, Key: "p1/1/999/9999/2025-06-13"},
-		{Bucket: aws.HoldBucket, Key: "p1/1/777/7777/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/999/9999/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/777/7777/2025-06-13"},
 
 		// TxnBucket
-		//{Bucket: aws.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
-		//{Bucket: aws.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
-		{Bucket: aws.TxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
-		{Bucket: aws.TxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
-		{Bucket: aws.TxnBucket, Key: "p1/1/999/9999/2025-06-13T07:06:18Z"},
-		{Bucket: aws.TxnBucket, Key: "p1/1/777/7777/2025-06-13T07:06:18Z"},
+		//{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+		//{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/999/9999/2025-06-13T07:06:18Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/777/7777/2025-06-13T07:06:18Z"},
 	}
 }
 
@@ -278,40 +280,40 @@ func TestConsumers(t *testing.T) {
 	}{
 		// Refreshes
 		{
-			topic: infra.CnctRefreshTopic,
+			topic: testutil.CnctRefreshTopic,
 			value: []yodlee.DataExtractsProviderAccount{ProviderAccountRefresh},
 		},
 		{
-			topic: infra.AcctRefreshTopic,
+			topic: testutil.AcctRefreshTopic,
 			value: []yodlee.DataExtractsAccount{AccountRefresh},
 		},
 		{
-			topic: infra.HoldRefreshTopic,
+			topic: testutil.HoldRefreshTopic,
 			value: []yodlee.DataExtractsHolding{HoldingRefresh},
 		},
 		{
-			topic: infra.TxnRefreshTopic,
+			topic: testutil.TxnRefreshTopic,
 			value: []yodlee.DataExtractsTransaction{TransactionRefresh},
 		},
 		// Responses
 		{
-			topic: infra.CnctResponseTopic,
+			topic: testutil.CnctResponseTopic,
 			value: yodlee.ProviderAccountResponse{ProviderAccount: []*yodlee.ProviderAccount{&ProviderAccountResponse}},
 		},
 		{
-			topic: infra.AcctResponseTopic,
+			topic: testutil.AcctResponseTopic,
 			value: yodlee.AccountResponse{Account: []*yodlee.Account{&AccountResponse}},
 		},
 		{
-			topic: infra.HoldResponseTopic,
+			topic: testutil.HoldResponseTopic,
 			value: yodlee.HoldingResponse{Holding: []*yodlee.Holding{&HoldingResponse}},
 		},
 		{
-			topic: infra.TxnResponseTopic,
+			topic: testutil.TxnResponseTopic,
 			value: yodlee.TransactionResponse{Transaction: []*yodlee.TransactionWithDateTime{&TransactionResponse}},
 		},
 		{
-			topic: infra.DeleteRetryTopic,
+			topic: testutil.DeleteRetryTopic,
 			value: []DeleteRetry{
 				{
 					Kind:   ListKind,
@@ -391,43 +393,43 @@ func TestConsumers_S3Errors(t *testing.T) {
 	}{
 		// Refreshes
 		{
-			topic:      infra.CnctRefreshTopic,
+			topic:      testutil.CnctRefreshTopic,
 			failPutKey: "p1/1/99/2025-06-13",
 			value:      ProviderAccountRefreshSlice,
 		},
 		{
-			topic:      infra.AcctRefreshTopic,
+			topic:      testutil.AcctRefreshTopic,
 			failPutKey: "p1/1/99/999/2025-06-13",
 			value:      AccountRefreshSlice,
 		},
 		{
-			topic:      infra.HoldRefreshTopic,
+			topic:      testutil.HoldRefreshTopic,
 			failPutKey: "p1/1/999/9999/2025-06-13",
 			value:      HoldingRefreshSlice,
 		},
 		{
-			topic:      infra.TxnRefreshTopic,
+			topic:      testutil.TxnRefreshTopic,
 			failPutKey: "p1/1/999/9999/2025-06-13T07:06:18Z",
 			value:      TransactionRefreshSlice,
 		},
 		// Responses
 		{
-			topic:      infra.CnctResponseTopic,
+			topic:      testutil.CnctResponseTopic,
 			failPutKey: "p1/1/77/2025-06-13",
 			value:      ProviderAccountResponseSlice,
 		},
 		{
-			topic:      infra.AcctResponseTopic,
+			topic:      testutil.AcctResponseTopic,
 			failPutKey: "p1/1/77/777/2025-06-13",
 			value:      AccountResponseSlice,
 		},
 		{
-			topic:      infra.HoldResponseTopic,
+			topic:      testutil.HoldResponseTopic,
 			failPutKey: "p1/1/777/7777/2025-06-13",
 			value:      HoldingResponseSlice,
 		},
 		{
-			topic:      infra.TxnResponseTopic,
+			topic:      testutil.TxnResponseTopic,
 			failPutKey: "p1/1/777/7777/2025-06-13T07:06:18Z",
 			value:      TransactionResponseSlice,
 		},

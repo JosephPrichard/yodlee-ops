@@ -27,69 +27,66 @@ type Consumer interface {
 	GroupID() string
 }
 
-func MakeConsumerList(state *State, config *infra.ConsumerConfig) []Consumer {
-	if config == nil {
-		config = &infra.DefaultConsumerConfig
-	}
+func MakeConsumerList(state *State, config infra.KafkaConfig) []Consumer {
 	return []Consumer{
 		// fi message topics have a statically computed group id because only one node receives messages
 		&ConsumerHandler[[]*yodlee.DataExtractsProviderAccount]{
-			topic:   infra.CnctRefreshTopic,
+			topic:   config.CnctRefreshTopic.Name,
 			state:   state,
 			groupID: config.CnctRefreshTopicGroupID,
 			handler: ConsumeCnctRefreshMessage,
 		},
 		&ConsumerHandler[[]*yodlee.DataExtractsAccount]{
-			topic:   infra.AcctRefreshTopic,
+			topic:   config.AcctRefreshTopic.Name,
 			state:   state,
 			groupID: config.AcctRefreshTopicGroupID,
 			handler: ConsumeAcctRefreshMessage,
 		},
 		&ConsumerHandler[[]*yodlee.DataExtractsHolding]{
-			topic:   infra.HoldRefreshTopic,
+			topic:   config.HoldRefreshTopic.Name,
 			state:   state,
 			groupID: config.HoldRefreshTopicGroupID,
 			handler: ConsumeHoldRefreshMessage,
 		},
 		&ConsumerHandler[[]*yodlee.DataExtractsTransaction]{
-			topic:   infra.TxnRefreshTopic,
+			topic:   config.TxnRefreshTopic.Name,
 			state:   state,
 			groupID: config.TxnRefreshTopicGroupID,
 			handler: ConsumeTxnRefreshMessage,
 		},
 		&ConsumerHandler[yodlee.ProviderAccountResponse]{
-			topic:   infra.CnctResponseTopic,
+			topic:   config.CnctResponseTopic.Name,
 			state:   state,
 			groupID: config.CnctResponseTopicGroupID,
 			handler: ConsumeCnctResponseMessage,
 		},
 		&ConsumerHandler[yodlee.AccountResponse]{
-			topic:   infra.AcctResponseTopic,
+			topic:   config.AcctResponseTopic.Name,
 			state:   state,
 			groupID: config.AcctResponseTopicGroupID,
 			handler: ConsumeAcctResponseMessage,
 		},
 		&ConsumerHandler[yodlee.HoldingResponse]{
-			topic:   infra.HoldResponseTopic,
+			topic:   config.HoldResponseTopic.Name,
 			state:   state,
 			groupID: config.HoldResponseTopicGroupID,
 			handler: ConsumeHoldResponseMessage,
 		},
 		&ConsumerHandler[yodlee.TransactionResponse]{
-			topic:   infra.TxnResponseTopic,
+			topic:   config.TxnResponseTopic.Name,
 			state:   state,
 			groupID: config.TxnResponseTopicGroupID,
 			handler: ConsumeTxnResponseMessage,
 		},
 		&ConsumerHandler[[]DeleteRetry]{
-			topic:   infra.DeleteRetryTopic,
+			topic:   config.DeleteRetryTopic.Name,
 			state:   state,
 			groupID: config.DeleteRetryTopicGroupID,
 			handler: ConsumeDeleteRetryMessage,
 		},
 		// the broadcast topic has a dynamically computed group id because each node receives the message
 		&ConsumerHandler[BroadcastOutput]{
-			topic:   infra.BroadcastTopic,
+			topic:   config.BroadcastTopic.Name,
 			state:   state,
 			groupID: uuid.NewString(),
 			handler: ConsumeBroadcastMessage,
@@ -97,11 +94,11 @@ func MakeConsumerList(state *State, config *infra.ConsumerConfig) []Consumer {
 	}
 }
 
-func StartConsumers(ctx context.Context, kafkaBrokers []string, kafkaConfig *sarama.Config, consumerConfig *infra.ConsumerConfig, state *State) {
+func StartConsumers(ctx context.Context, kafkaBrokers []string, saramaConfig *sarama.Config, consumerConfig infra.KafkaConfig, state *State) {
 	consumers := MakeConsumerList(state, consumerConfig)
 
 	for _, consumer := range consumers {
-		go consumerLoop(ctx, kafkaBrokers, kafkaConfig, consumer)
+		go consumerLoop(ctx, kafkaBrokers, saramaConfig, consumer)
 	}
 
 	var sb strings.Builder
@@ -111,7 +108,7 @@ func StartConsumers(ctx context.Context, kafkaBrokers []string, kafkaConfig *sar
 			sb.WriteRune(' ')
 		}
 	}
-	slog.Info("starting yodlee ops: started consumers", "consumers", sb.String())
+	slog.Info("starting: started consumers", "consumers", sb.String())
 }
 
 func consumerLoop(ctx context.Context, kafkaBrokers []string, config *sarama.Config, consumer Consumer) {
@@ -144,26 +141,27 @@ func ConsumeRefreshMessage[Data YodleeInput](
 	slog.InfoContext(ctx, "Consumer: handling refresh messages", "topic", originTopic, "payload", payload)
 
 	result := ingest(ctx, key, payload)
-	slog.InfoContext(ctx, "Consumer: completed refresh ingestion", "topic", originTopic, "putResults", result.PutResults, "deleteErrs", result.DeleteErrors)
+	slog.InfoContext(ctx, "Consumer: completed refresh ingestion", "topic", originTopic,
+		"putResults", fmt.Sprintf("%+v", result.PutResults), "deleteErrs", result.DeleteErrors)
 
 	ProducePutResults(ctx, originTopic, key, result.PutResults, nil)
 	ProduceDeleteErrors(ctx, key, result.DeleteErrors)
 }
 
 func ConsumeCnctRefreshMessage(ctx Context, key string, cncts []*yodlee.DataExtractsProviderAccount) {
-	ConsumeRefreshMessage(ctx, infra.CnctRefreshTopic, key, cncts, IngestCnctRefreshes)
+	ConsumeRefreshMessage(ctx, ctx.KafkaConfig.CnctRefreshTopic.Name, key, cncts, IngestCnctRefreshes)
 }
 
 func ConsumeAcctRefreshMessage(ctx Context, key string, accts []*yodlee.DataExtractsAccount) {
-	ConsumeRefreshMessage(ctx, infra.AcctRefreshTopic, key, accts, IngestAcctsRefreshes)
+	ConsumeRefreshMessage(ctx, ctx.KafkaConfig.AcctRefreshTopic.Name, key, accts, IngestAcctsRefreshes)
 }
 
 func ConsumeTxnRefreshMessage(ctx Context, key string, txns []*yodlee.DataExtractsTransaction) {
-	ConsumeRefreshMessage(ctx, infra.TxnRefreshTopic, key, txns, IngestTxnRefreshes)
+	ConsumeRefreshMessage(ctx, ctx.KafkaConfig.TxnRefreshTopic.Name, key, txns, IngestTxnRefreshes)
 }
 
 func ConsumeHoldRefreshMessage(ctx Context, key string, holds []*yodlee.DataExtractsHolding) {
-	ConsumeRefreshMessage(ctx, infra.HoldRefreshTopic, key, holds, IngestHoldRefreshes)
+	ConsumeRefreshMessage(ctx, ctx.KafkaConfig.HoldRefreshTopic.Name, key, holds, IngestHoldRefreshes)
 }
 
 func ConsumeResponseMessage[Payload any, Data YodleeInput](
@@ -177,25 +175,26 @@ func ConsumeResponseMessage[Payload any, Data YodleeInput](
 	slog.InfoContext(ctx, "Consumer: handling response message", "topic", originTopic, "payload", payload)
 
 	putResults := ingest(ctx, key, payload)
-	slog.InfoContext(ctx, "Consumer: completed response ingestion", "topic", originTopic, "payload", payload, "putResults", putResults)
+	slog.InfoContext(ctx, "Consumer: completed response ingestion",
+		"topic", originTopic, "payload", payload, "putResults", fmt.Sprintf("%+v", putResults))
 
 	ProducePutResults(ctx, originTopic, key, putResults, mapInputs)
 }
 
 func ConsumeCnctResponseMessage(ctx Context, key string, response yodlee.ProviderAccountResponse) {
-	ConsumeResponseMessage(ctx, infra.CnctResponseTopic, key, &response, IngestCnctResponses, wrapProviderAccounts)
+	ConsumeResponseMessage(ctx, ctx.KafkaConfig.CnctResponseTopic.Name, key, &response, IngestCnctResponses, wrapProviderAccounts)
 }
 
 func ConsumeAcctResponseMessage(ctx Context, key string, response yodlee.AccountResponse) {
-	ConsumeResponseMessage(ctx, infra.AcctResponseTopic, key, &response, IngestAcctResponses, wrapAccounts)
+	ConsumeResponseMessage(ctx, ctx.KafkaConfig.AcctResponseTopic.Name, key, &response, IngestAcctResponses, wrapAccounts)
 }
 
 func ConsumeTxnResponseMessage(ctx Context, key string, response yodlee.TransactionResponse) {
-	ConsumeResponseMessage(ctx, infra.TxnResponseTopic, key, &response, IngestTxnResponses, wrapTransactions)
+	ConsumeResponseMessage(ctx, ctx.KafkaConfig.TxnResponseTopic.Name, key, &response, IngestTxnResponses, wrapTransactions)
 }
 
 func ConsumeHoldResponseMessage(ctx Context, key string, response yodlee.HoldingResponse) {
-	ConsumeResponseMessage(ctx, infra.HoldResponseTopic, key, &response, IngestHoldResponses, wrapHoldings)
+	ConsumeResponseMessage(ctx, ctx.KafkaConfig.HoldResponseTopic.Name, key, &response, IngestHoldResponses, wrapHoldings)
 }
 
 func ConsumeDeleteRetryMessage(ctx Context, key string, deleteRetries []DeleteRetry) {

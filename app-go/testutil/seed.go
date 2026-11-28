@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func SeedS3Buckets(t *testing.T, s3Client *s3.Client, buckets infra.Buckets) {
+func SeedS3Buckets(t *testing.T, s3Client *s3.Client, buckets infra.BucketsConfig) {
 	// clear all objects already in the bucket
 	for _, bucket := range []infra.Bucket{
 		buckets.CnctBucket,

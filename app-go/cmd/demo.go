@@ -785,11 +785,11 @@ func makeHoldResponses(n int) yodlee.HoldingResponse {
 
 var Period = time.Second * 1
 
-func ExecuteDemoProducer(serverConfig infra.Config, kafkaConfig *sarama.Config) {
-	producer := infra.NewKafkaProducer(serverConfig.KafkaBrokers, kafkaConfig)
+func ExecuteDemoProducer(config infra.Config, saramaConfig *sarama.Config) {
+	producer := infra.NewKafkaProducer(config.KafkaBrokers, saramaConfig)
 	defer producer.Close()
 
-	slog.Info("starting yodlee ops, starting test producer", "serverConfig", serverConfig, "kafkaConfig", fmt.Sprintf("%+v", kafkaConfig))
+	slog.Info("starting, starting test producer", "serverConfig", config, "kafkaConfig", fmt.Sprintf("%+v", saramaConfig))
 
 	ticker := time.NewTicker(Period)
 	for range ticker.C {
@@ -800,30 +800,32 @@ func ExecuteDemoProducer(serverConfig infra.Config, kafkaConfig *sarama.Config) 
 
 		n := rand.Intn(10)
 
+		kafkaConfig := infra.KafkaConfigMap[config.ActiveProfile]
+
 		switch topicKind {
 		case 0:
-			topic = infra.CnctRefreshTopic
+			topic = kafkaConfig.CnctRefreshTopic.Name
 			value = makeCnctRefreshes(n)
 		case 1:
-			topic = infra.AcctRefreshTopic
+			topic = kafkaConfig.AcctRefreshTopic.Name
 			value = makeAcctRefreshes(n)
 		case 2:
-			topic = infra.TxnRefreshTopic
+			topic = kafkaConfig.TxnRefreshTopic.Name
 			value = makeTxnRefreshes(n)
 		case 3:
-			topic = infra.HoldRefreshTopic
+			topic = kafkaConfig.HoldRefreshTopic.Name
 			value = makeHoldRefreshes(n)
 		case 4:
-			topic = infra.CnctResponseTopic
+			topic = kafkaConfig.CnctResponseTopic.Name
 			value = makeCnctResponses(n)
 		case 5:
-			topic = infra.AcctResponseTopic
+			topic = kafkaConfig.AcctResponseTopic.Name
 			value = makeAcctResponses(n)
 		case 6:
-			topic = infra.TxnResponseTopic
+			topic = kafkaConfig.TxnResponseTopic.Name
 			value = makeTxnResponses(n)
 		case 7:
-			topic = infra.HoldResponseTopic
+			topic = kafkaConfig.HoldResponseTopic.Name
 			value = makeHoldResponses(n)
 		default:
 			continue

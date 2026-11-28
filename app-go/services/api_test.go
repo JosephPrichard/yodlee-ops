@@ -30,6 +30,7 @@ const TestAuthorizationToken = "Bearer <TOKEN>"
 func TestStreamFiObjectLogs(t *testing.T) {
 	state := &State{
 		FiMessageBroadcaster: &FiMessageBroadcaster{},
+		KafkaConfig:          testutil.TestKafkaConfig,
 	}
 
 	testServer := httptest.NewServer(MakeServeMux(state))
@@ -49,11 +50,11 @@ func TestStreamFiObjectLogs(t *testing.T) {
 	defer resp.Body.Close()
 
 	go func() {
-		state.FiMessageBroadcaster.Broadcast("profile1", infra.HoldRefreshTopic, "event1")
-		state.FiMessageBroadcaster.Broadcast("profile2", infra.HoldResponseTopic, "event2")
-		state.FiMessageBroadcaster.Broadcast("profile3", infra.TxnRefreshTopic, "event3")
-		state.FiMessageBroadcaster.Broadcast("profile1", infra.TxnResponseTopic, "event4")
-		state.FiMessageBroadcaster.Broadcast("profile4", infra.CnctRefreshTopic, "event5")
+		state.FiMessageBroadcaster.Broadcast("profile1", testutil.HoldRefreshTopic, "event1")
+		state.FiMessageBroadcaster.Broadcast("profile2", testutil.HoldResponseTopic, "event2")
+		state.FiMessageBroadcaster.Broadcast("profile3", testutil.TxnRefreshTopic, "event3")
+		state.FiMessageBroadcaster.Broadcast("profile1", testutil.TxnResponseTopic, "event4")
+		state.FiMessageBroadcaster.Broadcast("profile4", testutil.CnctRefreshTopic, "event5")
 	}()
 
 	wantEvents := []string{
@@ -302,7 +303,7 @@ func TestHandleGetFiObject(t *testing.T) {
 			wantOpsGeneric: openapi.FiObject{
 				ProfileId:   "p1",
 				Timestamp:   time.Date(2025, 6, 12, 0, 15, 00, 0, time.UTC),
-				OriginTopic: string(infra.TxnResponseTopic),
+				OriginTopic: "txn-responses",
 				Data:        map[string]jx.Raw{"key": jx.Raw("\"value\"")},
 			},
 			wantStatusCode: http.StatusOK,

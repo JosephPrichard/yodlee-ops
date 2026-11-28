@@ -18,36 +18,37 @@ import (
 func main() {
 	err := godotenv.Load()
 	if err != nil {
-		slog.Warn("starting yodlee ops: failed to load .env file", "err", err)
+		slog.Warn("starting: failed to load .env file", "err", err)
 	}
 
 	svc.InitLoggers(nil)
 
 	serverConfig := infra.NewConfig()
 
-	slog.Info("starting yodlee ops: starting server", "serverConfig", serverConfig)
+	slog.Info("starting: starting server", "serverConfig", serverConfig)
 
-	kafkaConfig := infra.NewKafkaConfig(serverConfig)
-	infra.CreateKafkaTopics(serverConfig, kafkaConfig)
+	saramaConfig := infra.NewKafkaConfig(serverConfig)
+	infra.CreateKafkaTopics(serverConfig, saramaConfig)
 
-	state := svc.NewState(serverConfig, kafkaConfig)
+	state := svc.NewState(serverConfig, saramaConfig)
 	defer state.Close()
 
-	slog.Info("starting yodlee ops: starting consumer", "serverConfig", serverConfig, "kafkaConfig", fmt.Sprintf("%+v", kafkaConfig))
+	slog.Info("starting: starting consumer",
+		"serverConfig", serverConfig, "saramaConfig", fmt.Sprintf("%+v", saramaConfig), "state", state)
 
-	svc.StartConsumers(context.Background(), serverConfig.KafkaBrokers, kafkaConfig, nil, state)
+	svc.StartConsumers(context.Background(), serverConfig.KafkaBrokers, saramaConfig, state.KafkaConfig, state)
 
 	// produces messages to topics to easily test that producer/consumers are working without an external producer. comment out in prod.
-	//go cmd.ExecuteDemoProducer(serverConfig, kafkaConfig)
+	//go cmd.ExecuteDemoProducer(serverConfig, saramaConfig)
 
 	go func() {
 		if err := http.ListenAndServe(":6060", nil); err != nil {
-			log.Fatalf("starting yodlee ops: failed to start pprof server: %v", err)
+			log.Fatalf("starting: failed to start pprof server: %v", err)
 		}
 	}()
 
 	mux := svc.MakeServeMux(state)
 	if err := http.ListenAndServe(":8080", mux); err != nil {
-		log.Fatalf("starting yodlee ops: failed to start server: %v", err)
+		log.Fatalf("starting: failed to start server: %v", err)
 	}
 }

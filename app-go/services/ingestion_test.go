@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 	"yodleeops/external/yodlee"
-
 	"yodleeops/infra"
+
 	"yodleeops/infra/fakes"
 	"yodleeops/testutil"
 
@@ -23,7 +23,7 @@ var fiMessageOpts = []cmp.Option{cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp
 func setupIngestionTest(t *testing.T) *State {
 	s3Client := testutil.NewVirtualS3Client(t) // Virtualized S3
 
-	state := &State{S3Client: s3Client, GetTime: time.Now}
+	state := &State{S3Client: s3Client, KafkaConfig: testutil.TestKafkaConfig, GetTime: time.Now}
 	state.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
 
 	return state
@@ -54,18 +54,18 @@ func TestIngestCnctResponses(t *testing.T) {
 
 	wantObjects := []testutil.WantObject[OpsProviderAccount]{
 		{
-			Bucket: state.S3Client.CnctBucket,
+			Bucket: infra.LocalCnctBucket,
 			Key:    "p1/1/1/2025-06-12",
 			Value: OpsProviderAccount{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.CnctResponseTopic},
 				Data:         &yodlee.ProviderAccount{ID: 1, LastUpdated: "2025-06-12", RequestID: "REQUEST"},
 			},
 		},
 		{
-			Bucket: state.S3Client.CnctBucket,
+			Bucket: infra.LocalCnctBucket,
 			Key:    "p1/1/100/2025-06-13",
 			Value: OpsProviderAccount{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.CnctResponseTopic},
 				Data:         &yodlee.ProviderAccount{ID: 100, LastUpdated: "2025-06-13", RequestID: "REQUEST"},
 			},
 		},
@@ -100,18 +100,18 @@ func TestIngestAcctResponses(t *testing.T) {
 
 	wantObjects := []testutil.WantObject[OpsAccount]{
 		{
-			Bucket: state.S3Client.AcctBucket,
+			Bucket: infra.LocalAcctBucket,
 			Key:    "p1/1/1/1/2025-06-12",
 			Value: OpsAccount{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.AcctResponseTopic},
 				Data:         &yodlee.Account{ProviderAccountID: 1, ID: 1, LastUpdated: "2025-06-12", AccountName: "Checking Data"},
 			},
 		},
 		{
-			Bucket: state.S3Client.AcctBucket,
+			Bucket: infra.LocalAcctBucket,
 			Key:    "p1/1/100/200/2025-06-13",
 			Value: OpsAccount{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.AcctResponseTopic},
 				Data:         &yodlee.Account{ProviderAccountID: 100, ID: 200, LastUpdated: "2025-06-13", AccountName: "Savings Data"},
 			},
 		},
@@ -146,18 +146,18 @@ func TestIngestHoldResponses(t *testing.T) {
 
 	wantObjects := []testutil.WantObject[OpsHolding]{
 		{
-			Bucket: state.S3Client.HoldBucket,
+			Bucket: infra.LocalHoldBucket,
 			Key:    "p1/1/1/1/2025-06-12",
 			Value: OpsHolding{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.HoldResponseTopic},
 				Data:         &yodlee.Holding{AccountID: 1, ID: 1, LastUpdated: "2025-06-12", HoldingType: "Security"},
 			},
 		},
 		{
-			Bucket: state.S3Client.HoldBucket,
+			Bucket: infra.LocalHoldBucket,
 			Key:    "p1/1/200/100/2025-06-13",
 			Value: OpsHolding{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.HoldResponseTopic},
 				Data:         &yodlee.Holding{AccountID: 200, ID: 100, LastUpdated: "2025-06-13", HoldingType: "Stock"},
 			},
 		},
@@ -192,18 +192,18 @@ func TestIngestTxnResponses(t *testing.T) {
 
 	wantObjects := []testutil.WantObject[OpsTransaction]{
 		{
-			Bucket: state.S3Client.TxnBucket,
+			Bucket: infra.LocalTxnBucket,
 			Key:    "p1/1/1/1/2025-06-11T07:06:18Z",
 			Value: OpsTransaction{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.TxnResponseTopic},
 				Data:         &yodlee.TransactionWithDateTime{AccountID: 1, ID: 1, Date: "2025-06-11T07:06:18Z", CheckNumber: "123"},
 			},
 		},
 		{
-			Bucket: state.S3Client.TxnBucket,
+			Bucket: infra.LocalTxnBucket,
 			Key:    "p1/1/200/200/2025-06-13T07:06:18Z",
 			Value: OpsTransaction{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnResponseTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.TxnResponseTopic},
 				Data:         &yodlee.TransactionWithDateTime{AccountID: 200, ID: 200, Date: "2025-06-13T07:06:18Z", CheckNumber: "123"},
 			},
 		},
@@ -234,10 +234,10 @@ func TestIngestCnctRefreshes(t *testing.T) {
 
 	wantObjects := []testutil.WantObject[OpsProviderAccountRefresh]{
 		{
-			Bucket: state.S3Client.CnctBucket,
+			Bucket: infra.LocalCnctBucket,
 			Key:    "p1/1/99/2025-06-13",
 			Value: OpsProviderAccountRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.CnctRefreshTopic},
 				Data:         &yodlee.DataExtractsProviderAccount{ID: 99, LastUpdated: "2025-06-13", RequestID: "REQUEST"},
 			},
 		},
@@ -247,29 +247,29 @@ func TestIngestCnctRefreshes(t *testing.T) {
 	// removed keys are commented.
 	wantKeys := []testutil.WantKey{
 		// CnctBucket
-		//{Bucket: infra.CnctBucket, Key: "p1/1/10/2025-06-12"},
-		//{Bucket: infra.CnctBucket, Key: "p1/1/10/2025-06-13"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/20/2025-06-14"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/30/2025-06-15"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/99/2025-06-13"},
+		//{Bucket: testutil.CnctBucket, Key: "p1/1/10/2025-06-12"},
+		//{Bucket: testutil.CnctBucket, Key: "p1/1/10/2025-06-13"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/99/2025-06-13"},
 
 		// AcctBucket
-		//{Bucket: infra.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
-		//{Bucket: infra.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p2/1/20/200/2025-06-14"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p2/1/30/400/2025-06-15"},
+		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
+		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
 
 		// HoldBucket
-		//{Bucket: infra.HoldBucket, Key: "p1/1/100/1000/2025-06-12"},
-		//{Bucket: infra.HoldBucket, Key: "p1/1/100/1000/2025-06-13"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p2/1/100/1000/2025-06-14"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p2/1/200/2000/2025-06-15"},
+		//{Bucket: testutil.HoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+		//{Bucket: testutil.HoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
 
 		// TxnBucket
-		//{Bucket: infra.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
-		//{Bucket: infra.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
+		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
 	}
 	assert.ElementsMatch(t, wantKeys, testutil.GetAllKeys(t, state.S3Client))
 }
@@ -299,10 +299,10 @@ func TestIngestAcctRefreshes(t *testing.T) {
 
 	wantObjects := []testutil.WantObject[OpsAccountRefresh]{
 		{
-			Bucket: state.S3Client.AcctBucket,
+			Bucket: infra.LocalAcctBucket,
 			Key:    "p1/1/99/999/2025-06-13",
 			Value: OpsAccountRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.AcctRefreshTopic},
 				Data:         &yodlee.DataExtractsAccount{ProviderAccountID: 99, ID: 999, LastUpdated: "2025-06-13", AccountName: "Savings Data"},
 			},
 		},
@@ -312,29 +312,29 @@ func TestIngestAcctRefreshes(t *testing.T) {
 	// removed keys are commented.
 	wantKeys := []testutil.WantKey{
 		// CnctBucket
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/10/2025-06-12"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/10/2025-06-13"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/20/2025-06-14"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/30/2025-06-15"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-12"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-13"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
 
 		// AcctBucket
-		//{Bucket: infra.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
-		//{Bucket: infra.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p2/1/20/200/2025-06-14"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p2/1/30/400/2025-06-15"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p1/1/99/999/2025-06-13"},
+		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
+		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/99/999/2025-06-13"},
 
 		// HoldBucket
-		//{Bucket: infra.HoldBucket, Key: "p1/1/100/1000/2025-06-12"},
-		//{Bucket: infra.HoldBucket, Key: "p1/1/100/1000/2025-06-13"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p2/1/100/1000/2025-06-14"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p2/1/200/2000/2025-06-15"},
+		//{Bucket: testutil.HoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+		//{Bucket: testutil.HoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
 
 		// TxnBucket
-		//{Bucket: infra.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
-		//{Bucket: infra.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
+		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
 	}
 	assert.ElementsMatch(t, wantKeys, testutil.GetAllKeys(t, state.S3Client))
 }
@@ -364,10 +364,10 @@ func TestIngestTxnRefreshes(t *testing.T) {
 
 	wantObjects := []testutil.WantObject[OpsTransactionRefresh]{
 		{
-			Bucket: state.S3Client.TxnBucket,
+			Bucket: infra.LocalTxnBucket,
 			Key:    "p1/1/999/9999/2025-06-13T07:06:18Z",
 			Value: OpsTransactionRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.TxnRefreshTopic},
 				Data:         &yodlee.DataExtractsTransaction{AccountID: 999, ID: 9999, Date: "2025-06-13T07:06:18Z", CheckNumber: "123"},
 			},
 		},
@@ -377,29 +377,29 @@ func TestIngestTxnRefreshes(t *testing.T) {
 	// removed keys are commented.
 	wantKeys := []testutil.WantKey{
 		// CnctBucket
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/10/2025-06-12"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/10/2025-06-13"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/20/2025-06-14"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/30/2025-06-15"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-12"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-13"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
 
 		// AcctBucket
-		{Bucket: state.S3Client.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p2/1/20/200/2025-06-14"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p2/1/30/400/2025-06-15"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-12"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
 
 		// HoldBucket
-		{Bucket: state.S3Client.HoldBucket, Key: "p1/1/100/1000/2025-06-12"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p1/1/100/1000/2025-06-13"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p2/1/100/1000/2025-06-14"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p2/1/200/2000/2025-06-15"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
 
 		// TxnBucket
-		//{Bucket: infra.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
-		//{Bucket: infra.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p1/1/999/9999/2025-06-13T07:06:18Z"},
+		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/999/9999/2025-06-13T07:06:18Z"},
 	}
 	assert.ElementsMatch(t, wantKeys, testutil.GetAllKeys(t, state.S3Client))
 }
@@ -430,10 +430,10 @@ func TestIngestHoldRefreshes(t *testing.T) {
 
 	wantObjects := []testutil.WantObject[OpsHoldingRefresh]{
 		{
-			Bucket: state.S3Client.HoldBucket,
+			Bucket: infra.LocalHoldBucket,
 			Key:    "p1/1/999/9999/2025-06-13",
 			Value: OpsHoldingRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.HoldRefreshTopic},
 				Data:         &yodlee.DataExtractsHolding{AccountID: 999, ID: 9999, LastUpdated: "2025-06-13", HoldingType: "Stock"},
 			},
 		},
@@ -443,29 +443,29 @@ func TestIngestHoldRefreshes(t *testing.T) {
 	// removed keys are commented.
 	wantKeys := []testutil.WantKey{
 		// CnctBucket
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/10/2025-06-12"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/10/2025-06-13"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/20/2025-06-14"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/30/2025-06-15"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-12"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-13"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
 
 		// AcctBucket
-		{Bucket: state.S3Client.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p2/1/20/200/2025-06-14"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p2/1/30/400/2025-06-15"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-12"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
 
 		// HoldBucket
-		{Bucket: state.S3Client.HoldBucket, Key: "p1/1/100/1000/2025-06-12"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p1/1/100/1000/2025-06-13"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p2/1/100/1000/2025-06-14"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p2/1/200/2000/2025-06-15"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p1/1/999/9999/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/999/9999/2025-06-13"},
 
 		// TxnBucket
-		{Bucket: state.S3Client.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
 	}
 	assert.ElementsMatch(t, wantKeys, testutil.GetAllKeys(t, state.S3Client))
 }
@@ -479,12 +479,12 @@ func TestIngestDeleteRetries(t *testing.T) {
 	results := IngestDeleteRetries(stateCtx, []DeleteRetry{
 		{
 			Kind:   ListKind,
-			Bucket: state.S3Client.AcctBucket,
+			Bucket: infra.LocalAcctBucket,
 			Prefix: "p1/1/10",
 		},
 		{
 			Kind:   DeleteKind,
-			Bucket: state.S3Client.TxnBucket,
+			Bucket: infra.LocalTxnBucket,
 			Keys:   []string{"p1/1/100/3000/2025-06-12T00:14:37Z", "p1/1/100/3000/2025-06-12T02:48:09Z"},
 		},
 	})
@@ -493,28 +493,28 @@ func TestIngestDeleteRetries(t *testing.T) {
 	// removed keys are commented.
 	wantKeys := []testutil.WantKey{
 		// CnctBucket
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/10/2025-06-12"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/10/2025-06-13"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/20/2025-06-14"},
-		{Bucket: state.S3Client.CnctBucket, Key: "p1/1/30/2025-06-15"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-12"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-13"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+		{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
 
 		// AcctBucket
-		//{Bucket: infra.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
-		//{Bucket: infra.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p2/1/20/200/2025-06-14"},
-		{Bucket: state.S3Client.AcctBucket, Key: "p2/1/30/400/2025-06-15"},
+		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
+		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
+		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
 
 		// HoldBucket
-		{Bucket: state.S3Client.HoldBucket, Key: "p1/1/100/1000/2025-06-12"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p1/1/100/1000/2025-06-13"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p2/1/100/1000/2025-06-14"},
-		{Bucket: state.S3Client.HoldBucket, Key: "p2/1/200/2000/2025-06-15"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
+		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
 
 		// TxnBucket
-		//{Bucket: infra.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
-		//{Bucket: infra.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
-		{Bucket: state.S3Client.TxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
+		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
 	}
 	assert.ElementsMatch(t, wantKeys, testutil.GetAllKeys(t, state.S3Client))
 }
@@ -557,7 +557,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutResult[OpsProviderAccount]{
 			{
 				Key:   failKey,
-				Input: OpsProviderAccount{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctResponseTopic}, Data: input.ProviderAccount[0]},
+				Input: OpsProviderAccount{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.CnctResponseTopic}, Data: input.ProviderAccount[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutResult[OpsProviderAccount]]()...)
@@ -583,7 +583,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutResult[OpsAccount]{
 			{
 				Key:   failKey,
-				Input: OpsAccount{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctResponseTopic}, Data: input.Account[0]},
+				Input: OpsAccount{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.AcctResponseTopic}, Data: input.Account[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutResult[OpsAccount]]()...)
@@ -609,7 +609,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutResult[OpsHolding]{
 			{
 				Key:   failKey,
-				Input: OpsHolding{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldResponseTopic}, Data: input.Holding[0]},
+				Input: OpsHolding{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.HoldResponseTopic}, Data: input.Holding[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutResult[OpsHolding]]()...)
@@ -635,7 +635,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutResult[OpsTransaction]{
 			{
 				Key:   failKey,
-				Input: OpsTransaction{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnResponseTopic}, Data: input.Transaction[0]},
+				Input: OpsTransaction{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.TxnResponseTopic}, Data: input.Transaction[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutResult[OpsTransaction]]()...)
@@ -659,7 +659,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsProviderAccountRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsProviderAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctRefreshTopic}, Data: input[0]},
+					Input: OpsProviderAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.CnctRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -686,7 +686,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsAccountRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctRefreshTopic}, Data: input[0]},
+					Input: OpsAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.AcctRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -713,7 +713,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsHoldingRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsHoldingRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldRefreshTopic}, Data: input[0]},
+					Input: OpsHoldingRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.HoldRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -740,7 +740,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsTransactionRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsTransactionRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnRefreshTopic}, Data: input[0]},
+					Input: OpsTransactionRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.TxnRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -759,7 +759,7 @@ func TestIngest_RefreshDeleteFailure(t *testing.T) {
 
 		fakes.SetBadS3Client(&state.S3Client, fakes.BadS3Config{
 			FailListPrefix: map[infra.Bucket]string{
-				state.S3Client.TxnBucket: "p1/1/100", // fail to list txn by prefix
+				infra.LocalTxnBucket: "p1/1/100", // fail to list txn by prefix
 			},
 			FailDeleteKeys: map[string]bool{
 				"p1/1/100/1000/2025-06-12": true, // fail to delete a holding
@@ -774,8 +774,8 @@ func TestIngest_RefreshDeleteFailure(t *testing.T) {
 		})
 
 		want := []DeleteResult{
-			{Bucket: state.S3Client.TxnBucket, Prefix: "p1/1/100"},
-			{Bucket: state.S3Client.HoldBucket, Keys: []string{"p1/1/100/1000/2025-06-12"}},
+			{Bucket: infra.LocalTxnBucket, Prefix: "p1/1/100"},
+			{Bucket: infra.LocalHoldBucket, Keys: []string{"p1/1/100/1000/2025-06-12"}},
 		}
 		testutil.Equal(t, want, result.DeleteErrors, deleteResultOpts...)
 	})
@@ -786,7 +786,7 @@ func TestIngest_RefreshDeleteFailure(t *testing.T) {
 
 		fakes.SetBadS3Client(&state.S3Client, fakes.BadS3Config{
 			FailListPrefix: map[infra.Bucket]string{
-				state.S3Client.TxnBucket: "p1/1/100", // fail to list txn by prefix
+				infra.LocalTxnBucket: "p1/1/100", // fail to list txn by prefix
 			},
 			FailDeleteKeys: map[string]bool{
 				"p1/1/10/100/2025-06-12": true, // fail to delete an acct
@@ -802,8 +802,8 @@ func TestIngest_RefreshDeleteFailure(t *testing.T) {
 		})
 
 		want := []DeleteResult{
-			{Bucket: state.S3Client.TxnBucket, Prefix: "p1/1/100"},
-			{Bucket: state.S3Client.AcctBucket, Keys: []string{"p1/1/10/100/2025-06-12"}},
+			{Bucket: infra.LocalTxnBucket, Prefix: "p1/1/100"},
+			{Bucket: infra.LocalAcctBucket, Keys: []string{"p1/1/10/100/2025-06-12"}},
 		}
 		testutil.Equal(t, want, result.DeleteErrors, deleteResultOpts...)
 	})

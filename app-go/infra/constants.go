@@ -6,20 +6,66 @@ import (
 
 type Topic = string
 
+type TopicConfig struct {
+	Name        Topic
+	Partitions  int32
+	Replication int16
+}
+
 type Bucket string
 
 func (b Bucket) StringPtr() *string {
 	return aws.String(string(b))
 }
 
-type Buckets struct {
+// Local Buckets Configuration is exposed as individual variables so they can be used in TESTs
+const (
+	LocalCnctBucket = "yodlee-ops-local-cnct-bucket"
+	LocalAcctBucket = "yodlee-ops-local-acct-bucket"
+	LocalHoldBucket = "yodlee-ops-local-hold-bucket"
+	LocalTxnBucket  = "yodlee-ops-local-txn-bucket"
+)
+
+type BucketsConfig struct {
 	CnctBucket Bucket
 	AcctBucket Bucket
 	HoldBucket Bucket
 	TxnBucket  Bucket
 }
 
-type ConsumerConfig struct {
+var BucketsConfigMap = map[string]BucketsConfig{
+	ProfileLocal: {
+		CnctBucket: LocalCnctBucket,
+		AcctBucket: LocalAcctBucket,
+		HoldBucket: LocalHoldBucket,
+		TxnBucket:  LocalTxnBucket,
+	},
+	ProfileTest: {
+		CnctBucket: "yodlee-ops-test-cnct-bucket",
+		AcctBucket: "yodlee-ops-test-acct-bucket",
+		HoldBucket: "yodlee-ops-test-hold-bucket",
+		TxnBucket:  "yodlee-ops-test-txn-bucket",
+	},
+	ProfileUat: {
+		CnctBucket: "yodlee-ops-uat-cnct-bucket",
+		AcctBucket: "yodlee-ops-uat-acct-bucket",
+		HoldBucket: "yodlee-ops-uat-hold-bucket",
+		TxnBucket:  "yodlee-ops-uat-txn-bucket",
+	},
+}
+
+type KafkaConfig struct {
+	CnctRefreshTopic  TopicConfig
+	AcctRefreshTopic  TopicConfig
+	HoldRefreshTopic  TopicConfig
+	TxnRefreshTopic   TopicConfig
+	CnctResponseTopic TopicConfig
+	AcctResponseTopic TopicConfig
+	HoldResponseTopic TopicConfig
+	TxnResponseTopic  TopicConfig
+	DeleteRetryTopic  TopicConfig
+	BroadcastTopic    TopicConfig
+
 	CnctRefreshTopicGroupID  string
 	AcctRefreshTopicGroupID  string
 	HoldRefreshTopicGroupID  string
@@ -31,7 +77,37 @@ type ConsumerConfig struct {
 	DeleteRetryTopicGroupID  string
 }
 
-func (c *ConsumerConfig) Groups() []string {
+func (c KafkaConfig) TopicConfigs() []TopicConfig {
+	return []TopicConfig{
+		c.CnctRefreshTopic,
+		c.AcctRefreshTopic,
+		c.HoldRefreshTopic,
+		c.TxnRefreshTopic,
+		c.CnctResponseTopic,
+		c.AcctResponseTopic,
+		c.HoldResponseTopic,
+		c.TxnResponseTopic,
+		c.DeleteRetryTopic,
+		c.BroadcastTopic,
+	}
+}
+
+func (c KafkaConfig) Topics() []Topic {
+	return []Topic{
+		c.CnctRefreshTopic.Name,
+		c.AcctRefreshTopic.Name,
+		c.HoldRefreshTopic.Name,
+		c.TxnRefreshTopic.Name,
+		c.CnctResponseTopic.Name,
+		c.AcctResponseTopic.Name,
+		c.HoldResponseTopic.Name,
+		c.TxnResponseTopic.Name,
+		c.DeleteRetryTopic.Name,
+		c.BroadcastTopic.Name,
+	}
+}
+
+func (c KafkaConfig) Groups() []string {
 	return []string{
 		c.CnctRefreshTopicGroupID,
 		c.AcctRefreshTopicGroupID,
@@ -46,91 +122,85 @@ func (c *ConsumerConfig) Groups() []string {
 }
 
 const (
-	CnctRefreshTopic  Topic = "cnct-refreshes"
-	AcctRefreshTopic  Topic = "acct-refreshes"
-	HoldRefreshTopic  Topic = "hold-refreshes"
-	TxnRefreshTopic   Topic = "txn-refreshes"
-	CnctResponseTopic Topic = "cnct-responses"
-	AcctResponseTopic Topic = "acct-responses"
-	HoldResponseTopic Topic = "hold-responses"
-	TxnResponseTopic  Topic = "txn-responses"
-	DeleteRetryTopic  Topic = "delete-retry"
-	BroadcastTopic    Topic = "broadcast"
-
-	CnctRefreshTopicGroupID  = "cnct-refreshes-group"
-	AcctRefreshTopicGroupID  = "acct-refreshes-group"
-	HoldRefreshTopicGroupID  = "hold-refreshes-group"
-	TxnRefreshTopicGroupID   = "txn-refreshes-group"
-	CnctResponseTopicGroupID = "cnct-responses-group"
-	AcctResponseTopicGroupID = "acct-responses-group"
-	HoldResponseTopicGroupID = "hold-responses-group"
-	TxnResponseTopicGroupID  = "txn-responses-group"
-	DeleteRetryTopicGroupID  = "delete-retry-group"
+	CnctRefreshTopicGroupID  = "cnct-refreshes-consumer"
+	AcctRefreshTopicGroupID  = "acct-refreshes-consumer"
+	HoldRefreshTopicGroupID  = "hold-refreshes-consumer"
+	TxnRefreshTopicGroupID   = "txn-refreshes-consumer"
+	CnctResponseTopicGroupID = "cnct-responses-consumer"
+	AcctResponseTopicGroupID = "acct-responses-consumer"
+	HoldResponseTopicGroupID = "hold-responses-consumer"
+	TxnResponseTopicGroupID  = "txn-responses-consumer"
+	DeleteRetryTopicGroupID  = "delete-retry-consumer"
 )
 
-var DefaultConsumerConfig = ConsumerConfig{
-	CnctRefreshTopicGroupID:  CnctRefreshTopicGroupID,
-	AcctRefreshTopicGroupID:  AcctRefreshTopicGroupID,
-	HoldRefreshTopicGroupID:  HoldRefreshTopicGroupID,
-	TxnRefreshTopicGroupID:   TxnRefreshTopicGroupID,
-	CnctResponseTopicGroupID: CnctResponseTopicGroupID,
-	AcctResponseTopicGroupID: AcctResponseTopicGroupID,
-	HoldResponseTopicGroupID: HoldResponseTopicGroupID,
-	TxnResponseTopicGroupID:  TxnResponseTopicGroupID,
-	DeleteRetryTopicGroupID:  DeleteRetryTopicGroupID,
-}
-
-var TopicList = []Topic{
-	CnctRefreshTopic,
-	AcctRefreshTopic,
-	HoldRefreshTopic,
-	TxnRefreshTopic,
-	CnctResponseTopic,
-	AcctResponseTopic,
-	HoldResponseTopic,
-	TxnResponseTopic,
-	DeleteRetryTopic,
-	BroadcastTopic,
-}
-
-var TopicConfigs = map[string]map[Topic]struct {
-	Partitions  int32
-	Replication int16
-}{
+var KafkaConfigMap = map[string]KafkaConfig{
 	ProfileLocal: {
-		CnctRefreshTopic:  {Partitions: 4, Replication: 1},
-		AcctRefreshTopic:  {Partitions: 4, Replication: 1},
-		HoldRefreshTopic:  {Partitions: 4, Replication: 1},
-		TxnRefreshTopic:   {Partitions: 4, Replication: 1},
-		CnctResponseTopic: {Partitions: 4, Replication: 1},
-		AcctResponseTopic: {Partitions: 4, Replication: 1},
-		HoldResponseTopic: {Partitions: 4, Replication: 1},
-		TxnResponseTopic:  {Partitions: 4, Replication: 1},
-		DeleteRetryTopic:  {Partitions: 4, Replication: 1},
-		BroadcastTopic:    {Partitions: 4, Replication: 1},
+		CnctRefreshTopic:  TopicConfig{Name: "local-cnct-refreshes", Partitions: 2, Replication: 1},
+		AcctRefreshTopic:  TopicConfig{Name: "local-acct-refreshes", Partitions: 2, Replication: 1},
+		HoldRefreshTopic:  TopicConfig{Name: "local-hold-refreshes", Partitions: 2, Replication: 1},
+		TxnRefreshTopic:   TopicConfig{Name: "local-txn-refreshes", Partitions: 2, Replication: 1},
+		CnctResponseTopic: TopicConfig{Name: "local-cnct-responses", Partitions: 2, Replication: 1},
+		AcctResponseTopic: TopicConfig{Name: "local-acct-responses", Partitions: 2, Replication: 1},
+		HoldResponseTopic: TopicConfig{Name: "local-hold-responses", Partitions: 2, Replication: 1},
+		TxnResponseTopic:  TopicConfig{Name: "local-txn-responses", Partitions: 2, Replication: 1},
+
+		DeleteRetryTopic: TopicConfig{Name: "local-delete-retries", Partitions: 2, Replication: 1},
+		BroadcastTopic:   TopicConfig{Name: "local-broadcasts", Partitions: 1, Replication: 1},
+
+		CnctRefreshTopicGroupID:  CnctRefreshTopicGroupID,
+		AcctRefreshTopicGroupID:  AcctRefreshTopicGroupID,
+		HoldRefreshTopicGroupID:  HoldRefreshTopicGroupID,
+		TxnRefreshTopicGroupID:   TxnRefreshTopicGroupID,
+		CnctResponseTopicGroupID: CnctResponseTopicGroupID,
+		AcctResponseTopicGroupID: AcctResponseTopicGroupID,
+		HoldResponseTopicGroupID: HoldResponseTopicGroupID,
+		TxnResponseTopicGroupID:  TxnResponseTopicGroupID,
+		DeleteRetryTopicGroupID:  DeleteRetryTopicGroupID,
 	},
 	ProfileTest: {
-		CnctRefreshTopic:  {Partitions: 8, Replication: 2},
-		AcctRefreshTopic:  {Partitions: 8, Replication: 2},
-		HoldRefreshTopic:  {Partitions: 8, Replication: 2},
-		TxnRefreshTopic:   {Partitions: 8, Replication: 2},
-		CnctResponseTopic: {Partitions: 8, Replication: 2},
-		AcctResponseTopic: {Partitions: 8, Replication: 2},
-		HoldResponseTopic: {Partitions: 8, Replication: 2},
-		TxnResponseTopic:  {Partitions: 8, Replication: 2},
-		DeleteRetryTopic:  {Partitions: 8, Replication: 2},
-		BroadcastTopic:    {Partitions: 8, Replication: 2},
+		CnctRefreshTopic:  TopicConfig{Name: "test-cnct-refreshes", Partitions: 4, Replication: 2},
+		AcctRefreshTopic:  TopicConfig{Name: "test-acct-refreshes", Partitions: 4, Replication: 2},
+		HoldRefreshTopic:  TopicConfig{Name: "test-hold-refreshes", Partitions: 4, Replication: 2},
+		TxnRefreshTopic:   TopicConfig{Name: "test-txn-refreshes", Partitions: 4, Replication: 2},
+		CnctResponseTopic: TopicConfig{Name: "test-cnct-responses", Partitions: 4, Replication: 2},
+		AcctResponseTopic: TopicConfig{Name: "test-acct-responses", Partitions: 4, Replication: 2},
+		HoldResponseTopic: TopicConfig{Name: "test-hold-responses", Partitions: 4, Replication: 2},
+		TxnResponseTopic:  TopicConfig{Name: "test-txn-responses", Partitions: 4, Replication: 2},
+
+		DeleteRetryTopic: TopicConfig{Name: "test-delete-retries", Partitions: 2, Replication: 2},
+		BroadcastTopic:   TopicConfig{Name: "test-broadcasts", Partitions: 1, Replication: 1},
+
+		CnctRefreshTopicGroupID:  CnctRefreshTopicGroupID,
+		AcctRefreshTopicGroupID:  AcctRefreshTopicGroupID,
+		HoldRefreshTopicGroupID:  HoldRefreshTopicGroupID,
+		TxnRefreshTopicGroupID:   TxnRefreshTopicGroupID,
+		CnctResponseTopicGroupID: CnctResponseTopicGroupID,
+		AcctResponseTopicGroupID: AcctResponseTopicGroupID,
+		HoldResponseTopicGroupID: HoldResponseTopicGroupID,
+		TxnResponseTopicGroupID:  TxnResponseTopicGroupID,
+		DeleteRetryTopicGroupID:  DeleteRetryTopicGroupID,
 	},
 	ProfileUat: {
-		CnctRefreshTopic:  {Partitions: 16, Replication: 2},
-		AcctRefreshTopic:  {Partitions: 16, Replication: 2},
-		HoldRefreshTopic:  {Partitions: 16, Replication: 2},
-		TxnRefreshTopic:   {Partitions: 16, Replication: 2},
-		CnctResponseTopic: {Partitions: 16, Replication: 2},
-		AcctResponseTopic: {Partitions: 16, Replication: 2},
-		HoldResponseTopic: {Partitions: 16, Replication: 2},
-		TxnResponseTopic:  {Partitions: 16, Replication: 2},
-		DeleteRetryTopic:  {Partitions: 16, Replication: 2},
-		BroadcastTopic:    {Partitions: 16, Replication: 2},
+		CnctRefreshTopic:  TopicConfig{Name: "uat-cnct-refreshes", Partitions: 8, Replication: 2},
+		AcctRefreshTopic:  TopicConfig{Name: "uat-acct-refreshes", Partitions: 8, Replication: 2},
+		HoldRefreshTopic:  TopicConfig{Name: "uat-hold-refreshes", Partitions: 8, Replication: 2},
+		TxnRefreshTopic:   TopicConfig{Name: "uat-txn-refreshes", Partitions: 8, Replication: 2},
+		CnctResponseTopic: TopicConfig{Name: "uat-cnct-responses", Partitions: 8, Replication: 2},
+		AcctResponseTopic: TopicConfig{Name: "uat-acct-responses", Partitions: 8, Replication: 2},
+		HoldResponseTopic: TopicConfig{Name: "uat-hold-responses", Partitions: 8, Replication: 2},
+		TxnResponseTopic:  TopicConfig{Name: "uat-txn-responses", Partitions: 8, Replication: 2},
+
+		DeleteRetryTopic: TopicConfig{Name: "uat-delete-retries", Partitions: 4, Replication: 2},
+		BroadcastTopic:   TopicConfig{Name: "uat-broadcasts", Partitions: 1, Replication: 1},
+
+		CnctRefreshTopicGroupID:  CnctRefreshTopicGroupID,
+		AcctRefreshTopicGroupID:  AcctRefreshTopicGroupID,
+		HoldRefreshTopicGroupID:  HoldRefreshTopicGroupID,
+		TxnRefreshTopicGroupID:   TxnRefreshTopicGroupID,
+		CnctResponseTopicGroupID: CnctResponseTopicGroupID,
+		AcctResponseTopicGroupID: AcctResponseTopicGroupID,
+		HoldResponseTopicGroupID: HoldResponseTopicGroupID,
+		TxnResponseTopicGroupID:  TxnResponseTopicGroupID,
+		DeleteRetryTopicGroupID:  DeleteRetryTopicGroupID,
 	},
 }

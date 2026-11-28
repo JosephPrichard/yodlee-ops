@@ -10,15 +10,17 @@ import (
 
 type State struct {
 	S3Client             infra.S3Client
+	KafkaConfig          infra.KafkaConfig
 	Producer             sarama.AsyncProducer
 	FiMessageBroadcaster *FiMessageBroadcaster
 	GetTime              func() time.Time
 }
 
-func NewState(serverConfig infra.Config, kafkaConfig *sarama.Config) *State {
+func NewState(config infra.Config, kafkaConfig *sarama.Config) *State {
 	return &State{
-		S3Client:             infra.NewS3Client(serverConfig, infra.NewS3SDK(serverConfig)),
-		Producer:             infra.NewKafkaProducer(serverConfig.KafkaBrokers, kafkaConfig),
+		S3Client:             infra.NewS3Client(config, infra.NewS3SDK(config)),
+		KafkaConfig:          infra.KafkaConfigMap[config.ActiveProfile],
+		Producer:             infra.NewKafkaProducer(config.KafkaBrokers, kafkaConfig),
 		FiMessageBroadcaster: &FiMessageBroadcaster{},
 		GetTime:              time.Now,
 	}

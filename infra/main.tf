@@ -17,7 +17,7 @@ module "vpc" {
 
 # S3
 locals {
-  buckets = { for env_var_name, topic_name in var.buckets : env_var_name => "${var.project}-${var.environment}-${topic_name}" }
+  buckets = { for env_var_name, bucket_name in var.buckets : env_var_name => "${var.project}-${var.environment}-${bucket_name}" }
 }
 
 resource "aws_s3_bucket" "main" {
@@ -289,12 +289,7 @@ resource "aws_cloudwatch_log_group" "app" {
 # ECS Task Definition
 locals {
   container_env_vars = [
-    for k, v in merge(
-      local.buckets,
-      { KAFKA_BROKERS = aws_msk_cluster.main.bootstrap_brokers_sasl_iam }
-    ) : {
-      name = k, value = v
-    }
+    { KAFKA_BROKERS = aws_msk_cluster.main.bootstrap_brokers_sasl_iam }
   ]
 }
 

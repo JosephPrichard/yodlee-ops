@@ -37,11 +37,11 @@ func ProduceDeleteErrors(ctx Context, profileId string, deleteErrs []DeleteResul
 			Prefix: deleteErr.Prefix,
 			Keys:   deleteErr.Keys,
 		}
-		slog.InfoContext(ctx, "Kafka: producing delete error", "Topic", infra.DeleteRetryTopic, "deleteRetry", deleteRetry)
+		slog.InfoContext(ctx, "Kafka: producing delete error", "topic", ctx.KafkaConfig.DeleteRetryTopic, "deleteRetry", deleteRetry)
 
 		deleteErrorMsgs = append(deleteErrorMsgs, JsonMessage{
 			Key:   profileId,
-			Topic: infra.DeleteRetryTopic,
+			Topic: ctx.KafkaConfig.DeleteRetryTopic.Name,
 			Value: deleteRetry,
 		})
 	}
@@ -78,7 +78,7 @@ func ProducePutResults[Inner YodleeInput](
 	if len(successUploads) > 0 {
 		// write success uploads with a small wrapper describing the Topic the upload originally came from (for broadcasting).
 		produceJsonMessage(ctx, JsonMessage{
-			Topic: infra.BroadcastTopic,
+			Topic: ctx.KafkaConfig.BroadcastTopic.Name,
 			Value: BroadcastInput[Inner]{FiMessages: successUploads, OriginTopic: topic},
 		})
 	}

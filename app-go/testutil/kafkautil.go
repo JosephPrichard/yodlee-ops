@@ -9,16 +9,52 @@ import (
 
 	"github.com/IBM/sarama"
 	saramaMocks "github.com/IBM/sarama/mocks"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
-var TestKafkaConfig = sarama.NewConfig()
+var TestSaramaConfig = sarama.NewConfig()
+
+const (
+	CnctRefreshTopic  = "cnct-refreshes"
+	AcctRefreshTopic  = "acct-refreshes"
+	HoldRefreshTopic  = "hold-refreshes"
+	TxnRefreshTopic   = "txn-refreshes"
+	CnctResponseTopic = "cnct-responses"
+	AcctResponseTopic = "acct-responses"
+	HoldResponseTopic = "hold-responses"
+	TxnResponseTopic  = "txn-responses"
+	DeleteRetryTopic  = "delete-retries"
+	BroadcastTopic    = "broadcasts"
+)
+
+var TestKafkaConfig = infra.KafkaConfig{
+	CnctRefreshTopic:         infra.TopicConfig{Name: "cnct-refreshes", Replication: 1, Partitions: 1},
+	AcctRefreshTopic:         infra.TopicConfig{Name: "acct-refreshes", Replication: 1, Partitions: 1},
+	HoldRefreshTopic:         infra.TopicConfig{Name: "hold-refreshes", Replication: 1, Partitions: 1},
+	TxnRefreshTopic:          infra.TopicConfig{Name: "txn-refreshes", Replication: 1, Partitions: 1},
+	CnctResponseTopic:        infra.TopicConfig{Name: "cnct-responses", Replication: 1, Partitions: 1},
+	AcctResponseTopic:        infra.TopicConfig{Name: "acct-responses", Replication: 1, Partitions: 1},
+	HoldResponseTopic:        infra.TopicConfig{Name: "hold-responses", Replication: 1, Partitions: 1},
+	TxnResponseTopic:         infra.TopicConfig{Name: "txn-responses", Replication: 1, Partitions: 1},
+	DeleteRetryTopic:         infra.TopicConfig{Name: "delete-retries", Replication: 1, Partitions: 1},
+	BroadcastTopic:           infra.TopicConfig{Name: "broadcasts", Replication: 1, Partitions: 1},
+	CnctRefreshTopicGroupID:  uuid.NewString(),
+	AcctRefreshTopicGroupID:  uuid.NewString(),
+	HoldRefreshTopicGroupID:  uuid.NewString(),
+	TxnRefreshTopicGroupID:   uuid.NewString(),
+	CnctResponseTopicGroupID: uuid.NewString(),
+	AcctResponseTopicGroupID: uuid.NewString(),
+	HoldResponseTopicGroupID: uuid.NewString(),
+	TxnResponseTopicGroupID:  uuid.NewString(),
+	DeleteRetryTopicGroupID:  uuid.NewString(),
+}
 
 func init() {
-	TestKafkaConfig.Version = sarama.V3_0_0_0
+	TestSaramaConfig.Version = sarama.V3_0_0_0
 
-	TestKafkaConfig.Producer.Return.Errors = true
-	TestKafkaConfig.Producer.Return.Successes = true
+	TestSaramaConfig.Producer.Return.Errors = true
+	TestSaramaConfig.Producer.Return.Successes = true
 }
 
 type KafkaTest struct {
@@ -30,10 +66,10 @@ type KafkaTest struct {
 func NewKafkaTest(t *testing.T, topics []infra.Topic) *KafkaTest {
 	t.Helper()
 
-	testProducer, err := sarama.NewSyncProducer(KafkaContBrokers, TestKafkaConfig)
+	testProducer, err := sarama.NewSyncProducer(KafkaContBrokers, TestSaramaConfig)
 	require.NoError(t, err)
 
-	admin, err := sarama.NewClusterAdmin(KafkaContBrokers, TestKafkaConfig)
+	admin, err := sarama.NewClusterAdmin(KafkaContBrokers, TestSaramaConfig)
 	require.NoError(t, err)
 
 	kafkaTest := &KafkaTest{
@@ -58,10 +94,8 @@ func (test *KafkaTest) createKafkaTopics(topics []infra.Topic) {
 			NumPartitions:     1,
 			ReplicationFactor: 1,
 		}
-		err := test.admin.DeleteTopic(topic)
-		require.NoError(test.T, err)
-
-		err = test.admin.CreateTopic(topic, topicDetail, false)
+		_ = test.admin.DeleteTopic(topic)
+		err := test.admin.CreateTopic(topic, topicDetail, false)
 		require.NoError(test.T, err)
 	}
 

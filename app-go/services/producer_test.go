@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 	"yodleeops/external/yodlee"
-	"yodleeops/infra"
 	"yodleeops/testutil"
 
 	saramaMocks "github.com/IBM/sarama/mocks"
@@ -16,7 +15,7 @@ import (
 func setupProducerTest(t *testing.T) (Context, *saramaMocks.AsyncProducer) {
 	mockProducer := testutil.NewMockKafkaProducer(t) // Mocked Kafka Producer
 
-	state := &State{Producer: mockProducer}
+	state := &State{Producer: mockProducer, KafkaConfig: testutil.TestKafkaConfig}
 	return Context{Context: t.Context(), State: state}, mockProducer
 }
 
@@ -71,7 +70,7 @@ func TestProducePutResults(t *testing.T) {
 		{
 			Key: "p1/1/1/2025-06-12",
 			Input: OpsProviderAccountRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctRefreshTopic, Timestamp: timestamp},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.CnctRefreshTopic, Timestamp: timestamp},
 				Data: &yodlee.DataExtractsProviderAccount{
 					ID:          90,
 					LastUpdated: "2025-06-12",
@@ -83,7 +82,7 @@ func TestProducePutResults(t *testing.T) {
 			Err: errors.New("error"),
 			Key: "p1/1/1/2025-06-13",
 			Input: OpsProviderAccountRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctRefreshTopic},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: testutil.CnctRefreshTopic},
 				Data: &yodlee.DataExtractsProviderAccount{
 					ID:          90,
 					LastUpdated: "2025-06-13",
@@ -96,15 +95,15 @@ func TestProducePutResults(t *testing.T) {
 	for range putResults {
 		mockProducer.ExpectInputAndSucceed()
 	}
-	ProducePutResults(ctx, infra.CnctRefreshTopic, "p1", putResults, nil)
+	ProducePutResults(ctx, testutil.CnctRefreshTopic, "p1", putResults, nil)
 
 	wantMessages := []any{
 		map[string]any{
-			"originTopic": infra.CnctRefreshTopic,
+			"originTopic": testutil.CnctRefreshTopic,
 			"messages": []any{
 				map[string]any{
 					"profileId":   "p1",
-					"originTopic": infra.CnctRefreshTopic,
+					"originTopic": testutil.CnctRefreshTopic,
 					"data": map[string]any{
 						"id":                       float64(90),
 						"lastUpdated":              "2025-06-12",
