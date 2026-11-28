@@ -277,7 +277,7 @@ func (h *FiOpsAPIHandler) GetFiObject(ctx context.Context, params openapi.GetFiO
 	}
 
 	return &openapi.FiObject{
-		ProfileId:   opsFiObject.ProfileId,
+		ProfileId:   opsFiObject.ProfileID,
 		Timestamp:   opsFiObject.Timestamp,
 		OriginTopic: string(opsFiObject.OriginTopic),
 		Data:        fiObjectData,

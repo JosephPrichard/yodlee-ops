@@ -179,7 +179,7 @@ func CreateKafkaTopics(serverConfig Config, kafkaConfig *sarama.Config) {
 			NumPartitions:     kafkaConfig.Partitions,
 			ReplicationFactor: kafkaConfig.Replication,
 		}
-		err := admin.CreateTopic(string(topic), topicDetail, false)
+		err := admin.CreateTopic(topic, topicDetail, false)
 		if err != nil {
 			if errors.Is(err, sarama.ErrTopicAlreadyExists) {
 				slog.Info("create topics: topic already exists", "topic", topic)
@@ -188,7 +188,7 @@ func CreateKafkaTopics(serverConfig Config, kafkaConfig *sarama.Config) {
 			}
 		}
 
-		err = admin.CreatePartitions(string(topic), kafkaConfig.Partitions, nil, false)
+		err = admin.CreatePartitions(topic, kafkaConfig.Partitions, nil, false)
 		if err != nil {
 			log.Fatalf("create topics: failed to create topic %s partitions %d: %v", topic, kafkaConfig.Partitions, err)
 		}

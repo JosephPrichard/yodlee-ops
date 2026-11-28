@@ -4,11 +4,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 )
 
-type Topic string
-
-func (b Topic) String() string {
-	return string(b)
-}
+type Topic = string
 
 type Bucket string
 

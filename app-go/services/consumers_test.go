@@ -2,15 +2,15 @@ package svc
 
 import (
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+	"yodleeops/external/yodlee"
 	"yodleeops/infra"
 
 	"yodleeops/infra/fakes"
 	"yodleeops/testutil"
-	"yodleeops/yodlee"
 
 	"github.com/IBM/sarama"
 	saramaMocks "github.com/IBM/sarama/mocks"
@@ -30,6 +30,11 @@ func (s *consumersTestContext) Close() {
 	s.kafkaTest.Close()
 }
 
+var (
+	StaticTimestamp    = time.Now()
+	StaticTimestampStr = StaticTimestamp.Format(time.RFC3339Nano)
+)
+
 // setupConsumersTest sets up a modular (INTEGRATION) test for the consumer
 func setupConsumersTest(t *testing.T) consumersTestContext {
 	kafkaTest := testutil.NewKafkaTest(t, infra.TopicList) // Virtualized Kafka
@@ -38,7 +43,14 @@ func setupConsumersTest(t *testing.T) consumersTestContext {
 	mockProducer := saramaMocks.NewAsyncProducer(t, testutil.TestKafkaConfig) // Mock Kafka Producer
 	s3Client := testutil.NewVirtualS3Client(t)                                // Virtualized S3
 
-	state := &State{S3Client: s3Client, FiMessageBroadcaster: &FiMessageBroadcaster{}, Producer: mockProducer}
+	state := &State{
+		S3Client:             s3Client,
+		FiMessageBroadcaster: &FiMessageBroadcaster{},
+		Producer:             mockProducer,
+		GetTime: func() time.Time {
+			return StaticTimestamp
+		},
+	}
 	StartConsumers(t.Context(), testutil.KafkaContBrokers, testutil.TestKafkaConfig, &consumerConfig, state)
 
 	kafkaTest.WaitConsumers(consumerConfig.Groups())
@@ -46,145 +58,178 @@ func setupConsumersTest(t *testing.T) consumersTestContext {
 	return consumersTestContext{state: state, kafkaTest: kafkaTest, mockProducer: mockProducer}
 }
 
+// asJson returns the map representation of any data structure (convenience)
+func asJson(o any) any {
+	data, err := json.Marshal(o)
+	if err != nil {
+		panic(err)
+	}
+	var result any
+	if err = json.Unmarshal(data, &result); err != nil {
+		panic(err)
+	}
+	return result
+}
+
 var (
 	ProviderAccountRefresh = yodlee.DataExtractsProviderAccount{
-		Id:          99,
+		ID:          99,
 		LastUpdated: "2025-06-13",
-		RequestId:   "REQUEST",
+		RequestID:   "REQUEST",
 	}
 
 	AccountRefresh = yodlee.DataExtractsAccount{
-		ProviderAccountId: 99,
-		Id:                999,
+		ProviderAccountID: 99,
+		ID:                999,
 		LastUpdated:       "2025-06-13",
 		AccountName:       "Savings Data",
 	}
 
 	HoldingRefresh = yodlee.DataExtractsHolding{
-		AccountId:   999,
-		Id:          9999,
+		AccountID:   999,
+		ID:          9999,
 		LastUpdated: "2025-06-13",
 		HoldingType: "Stock",
 	}
 
 	TransactionRefresh = yodlee.DataExtractsTransaction{
-		AccountId:   999,
-		Id:          9999,
+		AccountID:   999,
+		ID:          9999,
 		Date:        "2025-06-13T07:06:18Z",
 		CheckNumber: "1299",
 	}
 
 	ProviderAccountResponse = yodlee.ProviderAccount{
-		Id:          77,
+		ID:          77,
 		LastUpdated: "2025-06-13",
-		RequestId:   "REQUEST",
+		RequestID:   "REQUEST",
 	}
 
 	AccountResponse = yodlee.Account{
-		ProviderAccountId: 77,
-		Id:                777,
+		ProviderAccountID: 77,
+		ID:                777,
 		LastUpdated:       "2025-06-13",
 		AccountName:       "Savings Data",
 	}
 
 	HoldingResponse = yodlee.Holding{
-		AccountId:   777,
-		Id:          7777,
+		AccountID:   777,
+		ID:          7777,
 		LastUpdated: "2025-06-13",
 		HoldingType: "Stock",
 	}
 
 	TransactionResponse = yodlee.TransactionWithDateTime{
-		AccountId:   777,
-		Id:          7777,
+		AccountID:   777,
+		ID:          7777,
 		Date:        "2025-06-13T07:06:18Z",
 		CheckNumber: "1299",
 	}
 )
 
 var wantBroadcastMsgs = []any{
-	BroadcastInput[OpsProviderAccountRefresh, yodlee.DataExtractsProviderAccount]{
-		OriginTopic: infra.CnctRefreshTopic,
-		FiMessages: []OpsProviderAccountRefresh{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic},
-				Data:         ProviderAccountRefresh,
+	map[string]any{
+		"originTopic": infra.CnctRefreshTopic,
+		"messages": []any{
+			map[string]any{
+				"profileId":   "p1",
+				"originTopic": infra.CnctRefreshTopic,
+				"data":        asJson(ProviderAccountRefresh),
+				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
-	BroadcastInput[OpsAccountRefresh, yodlee.DataExtractsAccount]{
-		OriginTopic: infra.AcctRefreshTopic,
-		FiMessages: []OpsAccountRefresh{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctRefreshTopic},
-				Data:         AccountRefresh,
+	map[string]any{
+		"originTopic": infra.AcctRefreshTopic,
+		"messages": []any{
+			map[string]any{
+				"profileId":   "p1",
+				"originTopic": infra.AcctRefreshTopic,
+				"data":        asJson(AccountRefresh),
+				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
-	BroadcastInput[OpsHoldingRefresh, yodlee.DataExtractsHolding]{
-		OriginTopic: infra.HoldRefreshTopic,
-		FiMessages: []OpsHoldingRefresh{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldRefreshTopic},
-				Data:         HoldingRefresh,
+	map[string]any{
+		"originTopic": infra.HoldRefreshTopic,
+		"messages": []any{
+			map[string]any{
+				"profileId":   "p1",
+				"originTopic": infra.HoldRefreshTopic,
+				"data":        asJson(HoldingRefresh),
+				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
-	BroadcastInput[OpsTransactionRefresh, yodlee.DataExtractsTransaction]{
-		OriginTopic: infra.TxnRefreshTopic,
-		FiMessages: []OpsTransactionRefresh{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnRefreshTopic},
-				Data:         TransactionRefresh,
+	map[string]any{
+		"originTopic": infra.TxnRefreshTopic,
+		"messages": []any{
+			map[string]any{
+				"profileId":   "p1",
+				"originTopic": infra.TxnRefreshTopic,
+				"data":        asJson(TransactionRefresh),
+				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
-	BroadcastInput[OpsProviderAccount, yodlee.ProviderAccount]{
-		OriginTopic: infra.CnctResponseTopic,
-		FiMessages: []OpsProviderAccount{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctResponseTopic},
-				Data:         ProviderAccountResponse,
+	map[string]any{
+		"originTopic": infra.CnctResponseTopic,
+		"messages": []any{
+			map[string]any{
+				"profileId":   "p1",
+				"originTopic": infra.CnctResponseTopic,
+				"data":        asJson(ProviderAccountResponse),
+				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
-	BroadcastInput[OpsAccount, yodlee.Account]{
-		OriginTopic: infra.AcctResponseTopic,
-		FiMessages: []OpsAccount{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctResponseTopic},
-				Data:         AccountResponse,
+	map[string]any{
+		"originTopic": infra.AcctResponseTopic,
+		"messages": []any{
+			map[string]any{
+				"profileId":   "p1",
+				"originTopic": infra.AcctResponseTopic,
+				"data":        asJson(AccountResponse),
+				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
-	BroadcastInput[OpsHolding, yodlee.Holding]{
-		OriginTopic: infra.HoldResponseTopic,
-		FiMessages: []OpsHolding{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldResponseTopic},
-				Data:         HoldingResponse,
+	map[string]any{
+		"originTopic": infra.HoldResponseTopic,
+		"messages": []any{
+			map[string]any{
+				"profileId":   "p1",
+				"originTopic": infra.HoldResponseTopic,
+				"data":        asJson(HoldingResponse),
+				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
-	BroadcastInput[OpsTransaction, yodlee.TransactionWithDateTime]{
-		OriginTopic: infra.TxnResponseTopic,
-		FiMessages: []OpsTransaction{
-			{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnResponseTopic},
-				Data:         TransactionResponse,
+	map[string]any{
+		"originTopic": infra.TxnResponseTopic,
+		"messages": []any{
+			map[string]any{
+				"profileId":   "p1",
+				"originTopic": infra.TxnResponseTopic,
+				"data":        asJson(TransactionResponse),
+				"timestamp":   StaticTimestampStr,
 			},
 		},
 	},
 }
 
-func init() {
-	// deterministic sort order (based on typename)
-	slices.SortFunc(wantBroadcastMsgs, func(a, b any) int {
-		return strings.Compare(fmt.Sprintf("%T", a), fmt.Sprintf("%T", b))
+func sortByOriginTopic(slice []any) {
+	slices.SortFunc(slice, func(a, b any) int {
+		return strings.Compare(a.(map[string]any)["originTopic"].(string), b.(map[string]any)["originTopic"].(string))
 	})
 }
 
+func init() {
+	sortByOriginTopic(wantBroadcastMsgs)
+}
+
 func wantIngestedKeys(aws infra.S3Client) []testutil.WantKey {
+	// removed keys are commented.
 	return []testutil.WantKey{
 		{Bucket: aws.CnctBucket, Key: "p1/1/10/2025-06-12"},
 		{Bucket: aws.CnctBucket, Key: "p1/1/10/2025-06-13"},
@@ -225,7 +270,7 @@ func TestConsumers(t *testing.T) {
 
 	state := c.state
 
-	key := "p1" // all messages for same profileId.
+	key := "p1" // all messages for same profileID.
 
 	tests := []struct {
 		topic infra.Topic
@@ -251,19 +296,19 @@ func TestConsumers(t *testing.T) {
 		// Responses
 		{
 			topic: infra.CnctResponseTopic,
-			value: yodlee.ProviderAccountResponse{ProviderAccount: []yodlee.ProviderAccount{ProviderAccountResponse}},
+			value: yodlee.ProviderAccountResponse{ProviderAccount: []*yodlee.ProviderAccount{&ProviderAccountResponse}},
 		},
 		{
 			topic: infra.AcctResponseTopic,
-			value: yodlee.AccountResponse{Account: []yodlee.Account{AccountResponse}},
+			value: yodlee.AccountResponse{Account: []*yodlee.Account{&AccountResponse}},
 		},
 		{
 			topic: infra.HoldResponseTopic,
-			value: yodlee.HoldingResponse{Holding: []yodlee.Holding{HoldingResponse}},
+			value: yodlee.HoldingResponse{Holding: []*yodlee.Holding{&HoldingResponse}},
 		},
 		{
 			topic: infra.TxnResponseTopic,
-			value: yodlee.TransactionResponse{Transaction: []yodlee.TransactionWithDateTime{TransactionResponse}},
+			value: yodlee.TransactionResponse{Transaction: []*yodlee.TransactionWithDateTime{&TransactionResponse}},
 		},
 		{
 			topic: infra.DeleteRetryTopic,
@@ -293,7 +338,7 @@ func TestConsumers(t *testing.T) {
 		require.NoError(t, err)
 		err = c.kafkaTest.TestProducer.SendMessages([]*sarama.ProducerMessage{
 			{
-				Topic: string(test.topic),
+				Topic: test.topic,
 				Key:   sarama.ByteEncoder(key),
 				Value: sarama.ByteEncoder(v),
 			},
@@ -301,16 +346,10 @@ func TestConsumers(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	broadcastMessages := ConsumeMockMessages(t, c.mockProducer, len(wantBroadcastMsgs))
-
-	// deterministic sort order (based on typename)
-	slices.SortFunc(broadcastMessages, func(a, b any) int {
-		return strings.Compare(fmt.Sprintf("%T", a), fmt.Sprintf("%T", b))
-	})
-
+	broadcastMessages := testutil.GetKafkaMockMessages(t, c.mockProducer, len(wantBroadcastMsgs))
+	sortByOriginTopic(broadcastMessages)
 	testutil.Equal(t, wantBroadcastMsgs, broadcastMessages, cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp"))
 
-	// removed keys are commented.
 	assert.ElementsMatch(t, wantIngestedKeys(state.S3Client), testutil.GetAllKeys(t, state.S3Client))
 }
 
@@ -320,21 +359,21 @@ var (
 	HoldingRefreshSlice         = []yodlee.DataExtractsHolding{HoldingRefresh}
 	TransactionRefreshSlice     = []yodlee.DataExtractsTransaction{TransactionRefresh}
 
-	ProviderAccountResponseSlice = yodlee.ProviderAccountResponse{ProviderAccount: []yodlee.ProviderAccount{ProviderAccountResponse}}
-	AccountResponseSlice         = yodlee.AccountResponse{Account: []yodlee.Account{AccountResponse}}
-	HoldingResponseSlice         = yodlee.HoldingResponse{Holding: []yodlee.Holding{HoldingResponse}}
-	TransactionResponseSlice     = yodlee.TransactionResponse{Transaction: []yodlee.TransactionWithDateTime{TransactionResponse}}
+	ProviderAccountResponseSlice = yodlee.ProviderAccountResponse{ProviderAccount: []*yodlee.ProviderAccount{&ProviderAccountResponse}}
+	AccountResponseSlice         = yodlee.AccountResponse{Account: []*yodlee.Account{&AccountResponse}}
+	HoldingResponseSlice         = yodlee.HoldingResponse{Holding: []*yodlee.Holding{&HoldingResponse}}
+	TransactionResponseSlice     = yodlee.TransactionResponse{Transaction: []*yodlee.TransactionWithDateTime{&TransactionResponse}}
 )
 
 var WantPutRetryMessages = []any{
-	ProviderAccountResponseSlice,
-	AccountResponseSlice,
-	HoldingResponseSlice,
-	TransactionResponseSlice,
-	ProviderAccountRefreshSlice,
-	AccountRefreshSlice,
-	HoldingRefreshSlice,
-	TransactionRefreshSlice,
+	asJson(ProviderAccountResponseSlice),
+	asJson(AccountResponseSlice),
+	asJson(HoldingResponseSlice),
+	asJson(TransactionResponseSlice),
+	asJson(ProviderAccountRefreshSlice),
+	asJson(AccountRefreshSlice),
+	asJson(HoldingRefreshSlice),
+	asJson(TransactionRefreshSlice),
 }
 
 func TestConsumers_S3Errors(t *testing.T) {
@@ -343,7 +382,7 @@ func TestConsumers_S3Errors(t *testing.T) {
 
 	state := c.state
 
-	key := "p1" // all messages for same profileId.
+	key := "p1" // all messages for same profileID.
 
 	tests := []struct {
 		topic      infra.Topic
@@ -407,7 +446,7 @@ func TestConsumers_S3Errors(t *testing.T) {
 		require.NoError(t, err)
 		err = c.kafkaTest.TestProducer.SendMessages([]*sarama.ProducerMessage{
 			{
-				Topic: string(test.topic),
+				Topic: test.topic,
 				Key:   sarama.ByteEncoder(key),
 				Value: sarama.ByteEncoder(v),
 			},
@@ -415,6 +454,6 @@ func TestConsumers_S3Errors(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	messages := ConsumeMockMessages(t, c.mockProducer, len(WantPutRetryMessages))
+	messages := testutil.GetKafkaMockMessages(t, c.mockProducer, len(WantPutRetryMessages))
 	assert.ElementsMatch(t, WantPutRetryMessages, messages)
 }

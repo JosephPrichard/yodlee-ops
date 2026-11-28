@@ -6,9 +6,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+	"yodleeops/external/yodlee"
 	"yodleeops/infra"
-
-	"yodleeops/yodlee"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -26,20 +25,27 @@ type PutAcctResult = PutResult[OpsAccount]
 type PutHoldResult = PutResult[OpsHolding]
 type PutTxnResult = PutResult[OpsTransaction]
 
-func IngestCnctResponses(ctx Context, profileId string, response yodlee.ProviderAccountResponse) []PutCnctResult {
+func IngestCnctResponses(ctx Context, profileId string, response *yodlee.ProviderAccountResponse) []PutCnctResult {
+	if response == nil {
+		return nil
+	}
+
 	start := time.Now()
 
 	var putList []PutInput[OpsProviderAccount]
 
 	for _, cnct := range response.ProviderAccount {
+		if cnct == nil {
+			continue
+		}
 		key := CnctKey{
 			ProfileId: profileId,
-			CnctID:    cnct.Id,
+			CnctID:    cnct.ID,
 			UpdtTs:    cnct.LastUpdated,
 		}
 		cnct := OpsProviderAccount{
 			Data:         cnct,
-			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.CnctResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.CnctResponseTopic},
 		}
 		putList = append(putList, PutInput[OpsProviderAccount]{Key: key.String(), Input: cnct})
 	}
@@ -50,21 +56,28 @@ func IngestCnctResponses(ctx Context, profileId string, response yodlee.Provider
 	return joinPuts()
 }
 
-func IngestAcctResponses(ctx Context, profileId string, response yodlee.AccountResponse) []PutAcctResult {
+func IngestAcctResponses(ctx Context, profileId string, response *yodlee.AccountResponse) []PutAcctResult {
+	if response == nil {
+		return nil
+	}
+
 	start := time.Now()
 
 	var putList []PutInput[OpsAccount]
 
 	for _, acct := range response.Account {
+		if acct == nil {
+			continue
+		}
 		key := AcctKey{
 			ProfileId: profileId,
-			CnctID:    acct.ProviderAccountId,
-			AcctID:    acct.Id,
+			CnctID:    acct.ProviderAccountID,
+			AcctID:    acct.ID,
 			UpdtTs:    acct.LastUpdated,
 		}
 		acct := OpsAccount{
 			Data:         acct,
-			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.AcctResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.AcctResponseTopic},
 		}
 		putList = append(putList, PutInput[OpsAccount]{Key: key.String(), Input: acct})
 	}
@@ -75,21 +88,28 @@ func IngestAcctResponses(ctx Context, profileId string, response yodlee.AccountR
 	return joinPuts()
 }
 
-func IngestHoldResponses(ctx Context, profileId string, response yodlee.HoldingResponse) []PutHoldResult {
+func IngestHoldResponses(ctx Context, profileId string, response *yodlee.HoldingResponse) []PutHoldResult {
+	if response == nil {
+		return nil
+	}
+
 	start := time.Now()
 
 	var putList []PutInput[OpsHolding]
 
 	for _, hold := range response.Holding {
+		if hold == nil {
+			continue
+		}
 		key := HoldKey{
 			ProfileId: profileId,
-			AcctID:    hold.AccountId,
-			HoldID:    hold.Id,
+			AcctID:    hold.AccountID,
+			HoldID:    hold.ID,
 			UpdtTs:    hold.LastUpdated,
 		}
 		hold := OpsHolding{
 			Data:         hold,
-			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.HoldResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.HoldResponseTopic},
 		}
 		putList = append(putList, PutInput[OpsHolding]{Key: key.String(), Input: hold})
 	}
@@ -100,21 +120,28 @@ func IngestHoldResponses(ctx Context, profileId string, response yodlee.HoldingR
 	return joinPuts()
 }
 
-func IngestTxnResponses(ctx Context, profileId string, response yodlee.TransactionResponse) []PutTxnResult {
+func IngestTxnResponses(ctx Context, profileId string, response *yodlee.TransactionResponse) []PutTxnResult {
+	if response == nil {
+		return nil
+	}
+
 	start := time.Now()
 
 	var putList []PutInput[OpsTransaction]
 
 	for _, txn := range response.Transaction {
+		if txn == nil {
+			continue
+		}
 		key := TxnKey{
 			ProfileId: profileId,
-			AcctID:    txn.AccountId,
-			TxnID:     txn.Id,
+			AcctID:    txn.AccountID,
+			TxnID:     txn.ID,
 			TxnDt:     txn.Date,
 		}
 		txn := OpsTransaction{
 			Data:         txn,
-			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.TxnResponseTopic},
+			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.TxnResponseTopic},
 		}
 		putList = append(putList, PutInput[OpsTransaction]{Key: key.String(), Input: txn})
 	}
@@ -135,25 +162,29 @@ type AcctRefreshResult = RefreshResult[OpsAccountRefresh]
 type HoldRefreshResult = RefreshResult[OpsHoldingRefresh]
 type TxnRefreshResult = RefreshResult[OpsTransactionRefresh]
 
-func IngestCnctRefreshes(ctx Context, profileId string, cncts []yodlee.DataExtractsProviderAccount) CnctRefreshResult {
+func IngestCnctRefreshes(ctx Context, profileId string, cncts []*yodlee.DataExtractsProviderAccount) CnctRefreshResult {
 	start := time.Now()
 
 	var putList []PutInput[OpsProviderAccountRefresh]
 	var removeCnctKeys []CnctKey
 
 	for i := range cncts {
-		cnct := &cncts[i]
+		cnct := cncts[i]
+		if cnct == nil {
+			continue
+		}
+
 		key := CnctKey{
 			ProfileId: profileId,
-			CnctID:    cnct.Id,
+			CnctID:    cnct.ID,
 			UpdtTs:    cnct.LastUpdated,
 		}
-		if cnct.IsDeleted {
+		if cnct.IsDeleted != nil && *cnct.IsDeleted {
 			removeCnctKeys = append(removeCnctKeys, key)
 		} else {
 			cnct := OpsProviderAccountRefresh{
-				Data:         *cnct,
-				OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.CnctRefreshTopic},
+				Data:         cnct,
+				OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.CnctRefreshTopic},
 			}
 			putList = append(putList, PutInput[OpsProviderAccountRefresh]{Key: key.String(), Input: cnct})
 		}
@@ -167,26 +198,30 @@ func IngestCnctRefreshes(ctx Context, profileId string, cncts []yodlee.DataExtra
 	return CnctRefreshResult{PutResults: joinPuts(), DeleteErrors: deleteErrs}
 }
 
-func IngestAcctsRefreshes(ctx Context, profileId string, accts []yodlee.DataExtractsAccount) AcctRefreshResult {
+func IngestAcctsRefreshes(ctx Context, profileId string, accts []*yodlee.DataExtractsAccount) AcctRefreshResult {
 	start := time.Now()
 
 	var putList []PutInput[OpsAccountRefresh]
 	var removeAcctKeys []AcctKey
 
 	for i := range accts {
-		acct := &accts[i]
+		acct := accts[i]
+		if acct == nil {
+			continue
+		}
+
 		key := AcctKey{
 			ProfileId: profileId,
-			CnctID:    acct.ProviderAccountId,
-			AcctID:    acct.Id,
+			CnctID:    acct.ProviderAccountID,
+			AcctID:    acct.ID,
 			UpdtTs:    acct.LastUpdated,
 		}
-		if acct.IsDeleted {
+		if acct.IsDeleted != nil && *acct.IsDeleted {
 			removeAcctKeys = append(removeAcctKeys, key)
 		} else {
 			acct := OpsAccountRefresh{
-				Data:         *acct,
-				OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.AcctRefreshTopic},
+				Data:         acct,
+				OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.AcctRefreshTopic},
 			}
 			putList = append(putList, PutInput[OpsAccountRefresh]{Key: key.String(), Input: acct})
 		}
@@ -200,21 +235,26 @@ func IngestAcctsRefreshes(ctx Context, profileId string, accts []yodlee.DataExtr
 	return AcctRefreshResult{PutResults: joinPuts(), DeleteErrors: deleteErrs}
 }
 
-func IngestHoldRefreshes(ctx Context, profileId string, holds []yodlee.DataExtractsHolding) HoldRefreshResult {
+func IngestHoldRefreshes(ctx Context, profileId string, holds []*yodlee.DataExtractsHolding) HoldRefreshResult {
 	start := time.Now()
 
 	var putList []PutInput[OpsHoldingRefresh]
 
-	for _, hold := range holds {
+	for i := range holds {
+		h := holds[i]
+		if h == nil {
+			continue
+		}
+
 		key := HoldKey{
 			ProfileId: profileId,
-			AcctID:    hold.AccountId,
-			HoldID:    hold.Id,
-			UpdtTs:    hold.LastUpdated,
+			AcctID:    h.AccountID,
+			HoldID:    h.ID,
+			UpdtTs:    h.LastUpdated,
 		}
 		hold := OpsHoldingRefresh{
-			Data:         hold,
-			OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.HoldRefreshTopic},
+			Data:         h,
+			OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.HoldRefreshTopic},
 		}
 		putList = append(putList, PutInput[OpsHoldingRefresh]{Key: key.String(), Input: hold})
 	}
@@ -226,31 +266,35 @@ func IngestHoldRefreshes(ctx Context, profileId string, holds []yodlee.DataExtra
 	return HoldRefreshResult{PutResults: joinPuts()}
 }
 
-func IngestTxnRefreshes(ctx Context, profileId string, txns []yodlee.DataExtractsTransaction) TxnRefreshResult {
+func IngestTxnRefreshes(ctx Context, profileId string, txns []*yodlee.DataExtractsTransaction) TxnRefreshResult {
 	start := time.Now()
 
 	var putList []PutInput[OpsTransactionRefresh]
 	txnPrefixes := make(map[Prefix]bool)
 
 	for i := range txns {
-		txn := &txns[i]
-		if txn.IsDeleted {
+		txn := txns[i]
+		if txn == nil {
+			continue
+		}
+
+		if txn.IsDeleted != nil && *txn.IsDeleted {
 			prefix := AcctChildPrefix{
 				ProfileId: profileId,
-				AcctID:    txn.AccountId,
-				ChildID:   txn.Id,
+				AcctID:    txn.AccountID,
+				ChildID:   txn.ID,
 			}
 			txnPrefixes[Prefix{Value: prefix.String(), Bucket: ctx.S3Client.TxnBucket}] = true
 		} else {
 			key := TxnKey{
 				ProfileId: profileId,
-				AcctID:    txn.AccountId,
-				TxnID:     txn.Id,
+				AcctID:    txn.AccountID,
+				TxnID:     txn.ID,
 				TxnDt:     txn.Date,
 			}
 			txn := OpsTransactionRefresh{
-				Data:         *txn,
-				OpsFiMessage: OpsFiMessage{ProfileId: profileId, Timestamp: time.Now(), OriginTopic: infra.TxnRefreshTopic},
+				Data:         txn,
+				OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: infra.TxnRefreshTopic},
 			}
 			putList = append(putList, PutInput[OpsTransactionRefresh]{Key: key.String(), Input: txn})
 		}

@@ -22,7 +22,7 @@ func hash(s string) uint64 {
 
 func (b *FiMessageBroadcaster) Broadcast(profileID string, topic infra.Topic, msg string) {
 	profileIDHash := hash(profileID)
-	topicHash := hash(string(topic))
+	topicHash := hash(topic)
 
 	b.lock.Lock()
 	for _, subscriber := range b.subscribers {
@@ -60,7 +60,7 @@ func (b *FiMessageBroadcaster) Subscribe(filter SubscriberFilter) chan string {
 		if topic == "" {
 			continue
 		}
-		topics = append(topics, hash(string(topic)))
+		topics = append(topics, hash(topic))
 	}
 	for _, profileID := range filter.ProfileIDs {
 		if profileID == "" {

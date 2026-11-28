@@ -158,7 +158,7 @@ func TestGetFiObject(t *testing.T) {
 	testKey := "p1/1/100/3000/2025-06-12T00:14:37Z"
 	testBody := OpsFiGeneric{
 		OpsFiMessage: OpsFiMessage{
-			ProfileId:   "p1",
+			ProfileID:   "p1",
 			Timestamp:   time.Date(2025, 6, 12, 0, 15, 00, 0, time.UTC),
 			OriginTopic: infra.TxnResponseTopic,
 		},
@@ -186,7 +186,7 @@ func TestGetFiObject(t *testing.T) {
 
 	wantOpsFiGeneric := OpsFiGeneric{
 		OpsFiMessage: OpsFiMessage{
-			ProfileId:   "p1",
+			ProfileID:   "p1",
 			Timestamp:   time.Date(2025, 6, 12, 0, 15, 00, 0, time.UTC),
 			OriginTopic: infra.TxnResponseTopic,
 		},

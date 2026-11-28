@@ -1,11 +1,14 @@
 package testutil
 
 import (
+	"context"
+	"encoding/json"
 	"testing"
 	"time"
 	"yodleeops/infra"
 
 	"github.com/IBM/sarama"
+	saramaMocks "github.com/IBM/sarama/mocks"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,10 +58,10 @@ func (test *KafkaTest) createKafkaTopics(topics []infra.Topic) {
 			NumPartitions:     1,
 			ReplicationFactor: 1,
 		}
-		err := test.admin.DeleteTopic(string(topic))
+		err := test.admin.DeleteTopic(topic)
 		require.NoError(test.T, err)
 
-		err = test.admin.CreateTopic(string(topic), topicDetail, false)
+		err = test.admin.CreateTopic(topic, topicDetail, false)
 		require.NoError(test.T, err)
 	}
 
@@ -72,7 +75,7 @@ func (test *KafkaTest) createKafkaTopics(topics []infra.Topic) {
 
 			isDoneCreating := true
 			for _, topic := range topics {
-				_, exists := topicsMap[string(topic)]
+				_, exists := topicsMap[topic]
 				if !exists {
 					isDoneCreating = false
 				}
@@ -115,4 +118,36 @@ func (test *KafkaTest) WaitConsumers(groupIDs []string) {
 			test.T.Fatalf("await consumer: timed out waiting for groups %s: %v", test.T.Context().Err(), groupIDs)
 		}
 	}
+}
+
+func unmarshalProducerMessage[JSON any](msg *sarama.ProducerMessage) any {
+	v, err := msg.Value.Encode()
+	if err != nil {
+		return err.Error()
+	}
+	var value JSON
+	if err := json.Unmarshal(v, &value); err != nil {
+		return err.Error()
+	}
+	return value
+}
+
+func GetKafkaMockMessages(t *testing.T, mp *saramaMocks.AsyncProducer, count int) []any {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancel()
+
+	t.Logf("consuming mock producer messages: %v", count)
+
+	var messages []any
+
+	for range count {
+		select {
+		case m := <-mp.Successes():
+			messages = append(messages, unmarshalProducerMessage[any](m))
+		case <-ctx.Done():
+			t.Fatalf("timed out while consuming mock producer messages: %v", ctx.Err())
+		}
+	}
+
+	return messages
 }

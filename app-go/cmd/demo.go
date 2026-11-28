@@ -7,33 +7,37 @@ import (
 	"math/rand"
 	"strconv"
 	"time"
+	"yodleeops/external/yodlee"
 	"yodleeops/infra"
 
 	"github.com/IBM/sarama"
 	"github.com/brianvoe/gofakeit/v6"
-
-	"yodleeops/yodlee"
 )
 
 // generates random ids with a tight finite range so we can get a random spread of data
 
-func makePartyId() []byte {
+func makeBool() *bool {
+	b := gofakeit.Bool()
+	return &b
+}
+
+func makePartyID() []byte {
 	return []byte("p" + strconv.Itoa(rand.Intn(5)+1))
 }
 
-func makeProviderAccountId() int64 {
+func makeProviderAccountID() int64 {
 	return int64(rand.Intn(1000) + 1)
 }
 
-func makeAccountId() int64 {
+func makeAccountID() int64 {
 	return int64(rand.Intn(10000) + 1)
 }
 
-func makeHoldingId() int64 {
+func makeHoldingID() int64 {
 	return int64(rand.Intn(100000) + 1)
 }
 
-func makeTransactionId() int64 {
+func makeTransactionID() int64 {
 	return int64(rand.Intn(1000000) + 1)
 }
 
@@ -68,8 +72,8 @@ func makeDate() string {
 	return time.Now().UTC().Format(time.RFC3339)
 }
 
-func makeMoney() yodlee.Money {
-	return yodlee.Money{
+func makeMoney() *yodlee.Money {
+	return &yodlee.Money{
 		Amount:            makeAmount(),
 		ConvertedAmount:   makeAmount(),
 		Currency:          gofakeit.CurrencyShort(),
@@ -77,8 +81,8 @@ func makeMoney() yodlee.Money {
 	}
 }
 
-func makeAccountAddress() yodlee.AccountAddress {
-	return yodlee.AccountAddress{
+func makeAccountAddress() *yodlee.AccountAddress {
+	return &yodlee.AccountAddress{
 		Zip:        gofakeit.Zip(),
 		Country:    gofakeit.Country(),
 		Address1:   gofakeit.StreetNumber() + " " + gofakeit.StreetName(),
@@ -92,8 +96,8 @@ func makeAccountAddress() yodlee.AccountAddress {
 	}
 }
 
-func makeAccountDataset() yodlee.AccountDataset {
-	return yodlee.AccountDataset{
+func makeAccountDataset() *yodlee.AccountDataset {
+	return &yodlee.AccountDataset{
 		LastUpdated:               makeDate(),
 		UpdateEligibility:         gofakeit.RandomString([]string{"ALLOW_UPDATE", "DISALLOW_UPDATE"}),
 		AdditionalStatus:          gofakeit.RandomString([]string{"AVAILABLE_DATA_RETRIEVED", "PARTIAL_DATA_RETRIEVED"}),
@@ -104,8 +108,8 @@ func makeAccountDataset() yodlee.AccountDataset {
 	}
 }
 
-func makeBusinessInformation() yodlee.BusinessInformation {
-	return yodlee.BusinessInformation{
+func makeBusinessInformation() *yodlee.BusinessInformation {
+	return &yodlee.BusinessInformation{
 		LegalName:    gofakeit.Company(),
 		BusinessName: gofakeit.Company(),
 		Abn:          gofakeit.Numerify("##########"),
@@ -113,8 +117,8 @@ func makeBusinessInformation() yodlee.BusinessInformation {
 	}
 }
 
-func makeRewardBalance() yodlee.RewardBalance {
-	return yodlee.RewardBalance{
+func makeRewardBalance() *yodlee.RewardBalance {
+	return &yodlee.RewardBalance{
 		ExpiryDate:      makeDate(),
 		BalanceToReward: strconv.Itoa(rand.Intn(5000)),
 		BalanceType:     gofakeit.RandomString([]string{"MILES", "POINTS", "CASH_BACK"}),
@@ -125,16 +129,16 @@ func makeRewardBalance() yodlee.RewardBalance {
 	}
 }
 
-func makeBankTransferCode() yodlee.BankTransferCode {
-	return yodlee.BankTransferCode{
-		Id:   gofakeit.Numerify("#########"),
+func makeBankTransferCode() *yodlee.BankTransferCode {
+	return &yodlee.BankTransferCode{
+		ID:   gofakeit.Numerify("#########"),
 		Type: gofakeit.RandomString([]string{"BSB", "IFSC", "ROUTING_NUMBER", "SORT_CODE"}),
 	}
 }
 
-func makeCoverage() yodlee.Coverage {
-	return yodlee.Coverage{
-		Amount: []yodlee.CoverageAmount{
+func makeCoverage() *yodlee.Coverage {
+	return &yodlee.Coverage{
+		Amount: []*yodlee.CoverageAmount{
 			{
 				Cover:     makeMoney(),
 				UnitType:  gofakeit.RandomString([]string{"AMOUNT", "PERCENTAGE"}),
@@ -150,22 +154,22 @@ func makeCoverage() yodlee.Coverage {
 	}
 }
 
-func makeLoanPayoffDetails() yodlee.LoanPayoffDetails {
-	return yodlee.LoanPayoffDetails{
+func makeLoanPayoffDetails() *yodlee.LoanPayoffDetails {
+	return &yodlee.LoanPayoffDetails{
 		PayByDate:          makeDate(),
 		PayoffAmount:       makeMoney(),
 		OutstandingBalance: makeMoney(),
 	}
 }
 
-func makeAccountHolder() yodlee.AccountHolder {
-	return yodlee.AccountHolder{
-		Identifier: []yodlee.Identifier{
+func makeAccountHolder() *yodlee.AccountHolder {
+	return &yodlee.AccountHolder{
+		Identifier: []*yodlee.Identifier{
 			{Type: "SSN", Value: gofakeit.SSN()},
 		},
 		Gender:    gofakeit.RandomString([]string{"MALE", "FEMALE"}),
 		Ownership: gofakeit.RandomString([]string{"PRIMARY", "SECONDARY", "JOINT"}),
-		Name: yodlee.Name{
+		Name: &yodlee.Name{
 			First:    gofakeit.FirstName(),
 			Last:     gofakeit.LastName(),
 			Middle:   gofakeit.MiddleName(),
@@ -174,70 +178,70 @@ func makeAccountHolder() yodlee.AccountHolder {
 	}
 }
 
-func makeAccountProfile() yodlee.AccountProfile {
-	return yodlee.AccountProfile{
-		Identifier: []yodlee.Identifier{
+func makeAccountProfile() *yodlee.AccountProfile {
+	return &yodlee.AccountProfile{
+		Identifier: []*yodlee.Identifier{
 			{Type: "EMAIL", Value: gofakeit.Email()},
 		},
-		Address: []yodlee.AccountAddress{makeAccountAddress()},
-		PhoneNumber: []yodlee.PhoneNumber{
+		Address: []*yodlee.AccountAddress{makeAccountAddress()},
+		PhoneNumber: []*yodlee.PhoneNumber{
 			{Type: "HOME", Value: gofakeit.Phone()},
 			{Type: "MOBILE", Value: gofakeit.Phone()},
 		},
-		Email: []yodlee.Email{
+		Email: []*yodlee.Email{
 			{Type: "PRIMARY", Value: gofakeit.Email()},
 		},
 	}
 }
 
-func makePaymentProfile() yodlee.PaymentProfile {
-	return yodlee.PaymentProfile{
-		Identifier: yodlee.PaymentIdentifier{
+func makePaymentProfile() *yodlee.PaymentProfile {
+	return &yodlee.PaymentProfile{
+		Identifier: &yodlee.PaymentIdentifier{
 			Type:  gofakeit.RandomString([]string{"IBAN", "BSB", "ROUTING_NUMBER"}),
 			Value: gofakeit.Numerify("####################"),
 		},
-		Address: []yodlee.AccountAddress{makeAccountAddress()},
-		PaymentBankTransferCode: yodlee.PaymentBankTransferCode{
-			Id:   gofakeit.Numerify("#########"),
+		Address: []*yodlee.AccountAddress{makeAccountAddress()},
+		PaymentBankTransferCode: &yodlee.PaymentBankTransferCode{
+			ID:   gofakeit.Numerify("#########"),
 			Type: gofakeit.RandomString([]string{"BSB", "IFSC", "ROUTING_NUMBER"}),
 		},
 	}
 }
 
-func makeAutoRefresh() yodlee.AutoRefresh {
-	return yodlee.AutoRefresh{
+func makeAutoRefresh() *yodlee.AutoRefresh {
+	return &yodlee.AutoRefresh{
 		AdditionalStatus: gofakeit.RandomString([]string{"SCHEDULED", "TEMP_ERROR"}),
 		AsOfDate:         makeDate(),
 		Status:           gofakeit.RandomString([]string{"ENABLED", "DISABLED"}),
 	}
 }
 
-func makeMerchant() yodlee.Merchant {
-	return yodlee.Merchant{
+func makeMerchant() *yodlee.Merchant {
+	return &yodlee.Merchant{
 		Website: gofakeit.URL(),
 		Address: makeAccountAddress(),
-		LogoURLs: []yodlee.LogoURLs{
-			{Type: "SQUARE", Url: gofakeit.URL()},
-			{Type: "ORIGINAL", Url: gofakeit.URL()},
+		LogoURLs: []*yodlee.LogoURLs{
+			{Type: "SQUARE", URL: gofakeit.URL()},
+			{Type: "ORIGINAL", URL: gofakeit.URL()},
 		},
-		Contact: yodlee.Contact{
+		Contact: &yodlee.Contact{
 			Phone: gofakeit.Phone(),
 			Email: gofakeit.Email(),
 		},
 		CategoryLabel: []string{gofakeit.BeerName(), gofakeit.BeerName()},
-		Coordinates: yodlee.Coordinates{
+		Coordinates: &yodlee.Coordinates{
 			Latitude:  gofakeit.Latitude(),
 			Longitude: gofakeit.Longitude(),
 		},
 		Name:    gofakeit.Company(),
-		Id:      gofakeit.UUID(),
+		ID:      gofakeit.UUID(),
 		Source:  gofakeit.RandomString([]string{"YODLEE", "FACTUAL"}),
 		LogoURL: gofakeit.URL(),
 	}
 }
 
-func makeDescription() yodlee.Description {
-	return yodlee.Description{
+func makeDescription() *yodlee.Description {
+	return &yodlee.Description{
 		Security: gofakeit.Word(),
 		Original: gofakeit.Sentence(6),
 		Simple:   gofakeit.Sentence(3),
@@ -245,54 +249,54 @@ func makeDescription() yodlee.Description {
 	}
 }
 
-func makeBusinessCategory() yodlee.BusinessCategory {
-	return yodlee.BusinessCategory{
+func makeBusinessCategory() *yodlee.BusinessCategory {
+	return &yodlee.BusinessCategory{
 		CategoryName: gofakeit.RandomString([]string{"Food", "Travel", "Shopping", "Entertainment", "Utilities"}),
-		CategoryId:   int64(rand.Intn(100) + 1),
+		CategoryID:   int64(rand.Intn(100) + 1),
 	}
 }
 
-func makeAssetClassification() yodlee.AssetClassification {
-	return yodlee.AssetClassification{
+func makeAssetClassification() *yodlee.AssetClassification {
+	return &yodlee.AssetClassification{
 		Allocation:          float64(rand.Intn(100)),
 		ClassificationType:  gofakeit.RandomString([]string{"ASSET_CLASS", "SECTOR", "GEOGRAPHY"}),
 		ClassificationValue: gofakeit.RandomString([]string{"EQUITY", "FIXED_INCOME", "CASH", "REAL_ESTATE"}),
 	}
 }
 
-func makeCnctRefreshes(n int) []yodlee.DataExtractsProviderAccount {
-	arr := make([]yodlee.DataExtractsProviderAccount, 0, n)
+func makeCnctRefreshes(n int) []*yodlee.DataExtractsProviderAccount {
+	arr := make([]*yodlee.DataExtractsProviderAccount, 0, n)
 	for range n {
-		arr = append(arr, yodlee.DataExtractsProviderAccount{
-			Id:                           makeProviderAccountId(),
-			DestinationProviderAccountId: makeProviderAccountId(),
+		arr = append(arr, &yodlee.DataExtractsProviderAccount{
+			ID:                           makeProviderAccountID(),
+			DestinationProviderAccountID: makeProviderAccountID(),
 			OauthMigrationStatus:         gofakeit.RandomString([]string{"IN_PROGRESS", "TO_BE_MIGRATED", "COMPLETED"}),
-			IsManual:                     gofakeit.Bool(),
+			IsManual:                     makeBool(),
 			LastUpdated:                  makeDate(),
 			CreatedDate:                  makeDate(),
 			AggregationSource:            gofakeit.RandomString([]string{"SYSTEM", "USER"}),
-			IsDeleted:                    gofakeit.Bool(),
-			ProviderId:                   makeProviderAccountId(),
-			RequestId:                    gofakeit.UUID(),
-			SourceProviderAccountIds:     []int64{makeProviderAccountId(), makeProviderAccountId()},
+			IsDeleted:                    makeBool(),
+			ProviderID:                   makeProviderAccountID(),
+			RequestID:                    gofakeit.UUID(),
+			SourceProviderAccountIds:     []int64{makeProviderAccountID(), makeProviderAccountID()},
 			AuthType:                     gofakeit.RandomString([]string{"OAUTH", "CREDENTIALS", "MFA_CREDENTIALS"}),
-			Dataset:                      []yodlee.AccountDataset{makeAccountDataset()},
+			Dataset:                      []*yodlee.AccountDataset{makeAccountDataset()},
 			Status:                       gofakeit.RandomString([]string{"LOGIN_IN_PROGRESS", "USER_INPUT_REQUIRED", "IN_PROGRESS", "PARTIAL_SUCCESS", "SUCCESS", "FAILED"}),
 		})
 	}
 	return arr
 }
 
-func makeAcctRefreshes(n int) []yodlee.DataExtractsAccount {
-	arr := make([]yodlee.DataExtractsAccount, 0, n)
+func makeAcctRefreshes(n int) []*yodlee.DataExtractsAccount {
+	arr := make([]*yodlee.DataExtractsAccount, 0, n)
 	for range n {
-		arr = append(arr, yodlee.DataExtractsAccount{
-			ProviderAccountId:              makeProviderAccountId(),
-			Id:                             makeAccountId(),
+		arr = append(arr, &yodlee.DataExtractsAccount{
+			ProviderAccountID:              makeProviderAccountID(),
+			ID:                             makeAccountID(),
 			LastUpdated:                    makeDate(),
 			AccountName:                    makeAccountName(),
 			AvailableCash:                  makeMoney(),
-			IncludeInNetWorth:              gofakeit.Bool(),
+			IncludeInNetWorth:              makeBool(),
 			MoneyMarketBalance:             makeMoney(),
 			EnrollmentDate:                 makeDate(),
 			EstimatedDate:                  makeDate(),
@@ -310,7 +314,7 @@ func makeAcctRefreshes(n int) []yodlee.DataExtractsAccount {
 			AvailableCredit:                makeMoney(),
 			SourceProductName:              gofakeit.AppName(),
 			CurrentBalance:                 makeMoney(),
-			IsManual:                       gofakeit.Bool(),
+			IsManual:                       makeBool(),
 			EscrowBalance:                  makeMoney(),
 			NextLevel:                      gofakeit.Word(),
 			Classification:                 gofakeit.RandomString([]string{"CORPORATE", "SMALL_BUSINESS", "PERSONAL", "OTHER"}),
@@ -319,7 +323,7 @@ func makeAcctRefreshes(n int) []yodlee.DataExtractsAccount {
 			LoanPayByDate:                  makeDate(),
 			FaceAmount:                     makeMoney(),
 			PolicyFromDate:                 makeDate(),
-			SourceLoanOffsetEnabled:        gofakeit.Bool(),
+			SourceLoanOffsetEnabled:        makeBool(),
 			PremiumPaymentTerm:             gofakeit.RandomString([]string{"MONTHLY", "ANNUAL", "QUARTERLY"}),
 			PolicyTerm:                     gofakeit.RandomString([]string{"1_YEAR", "5_YEAR", "10_YEAR"}),
 			RepaymentPlanType:              gofakeit.RandomString([]string{"STANDARD", "GRADUATED", "INCOME_BASED"}),
@@ -329,7 +333,7 @@ func makeAcctRefreshes(n int) []yodlee.DataExtractsAccount {
 			LifeInsuranceType:              gofakeit.RandomString([]string{"TERM_LIFE_INSURANCE", "UNIVERSAL_LIFE_INSURANCE"}),
 			Premium:                        makeMoney(),
 			AggregationSource:              gofakeit.RandomString([]string{"SYSTEM", "USER"}),
-			IsDeleted:                      gofakeit.Bool(),
+			IsDeleted:                      makeBool(),
 			OverDraftLimit:                 makeMoney(),
 			Nickname:                       gofakeit.Username(),
 			Term:                           gofakeit.RandomString([]string{"6_MONTHS", "1_YEAR", "30_YEAR"}),
@@ -344,15 +348,15 @@ func makeAcctRefreshes(n int) []yodlee.DataExtractsAccount {
 			BusinessInformation:            makeBusinessInformation(),
 			MaxRedraw:                      makeMoney(),
 			Collateral:                     gofakeit.Word(),
-			Dataset:                        []yodlee.AccountDataset{makeAccountDataset()},
+			Dataset:                        []*yodlee.AccountDataset{makeAccountDataset()},
 			RunningBalance:                 makeMoney(),
-			SourceId:                       gofakeit.UUID(),
+			SourceID:                       gofakeit.UUID(),
 			DueDate:                        makeDate(),
 			Frequency:                      gofakeit.RandomString([]string{"DAILY", "WEEKLY", "BIWEEKLY", "MONTHLY", "ANNUALLY"}),
 			SourceAccountOwnership:         gofakeit.RandomString([]string{"INDIVIDUAL", "JOINT"}),
 			MaturityAmount:                 makeMoney(),
-			AssociatedProviderAccountId:    []int64{makeProviderAccountId()},
-			IsAsset:                        gofakeit.Bool(),
+			AssociatedProviderAccountID:    []int64{makeProviderAccountID()},
+			IsAsset:                        makeBool(),
 			PrincipalBalance:               makeMoney(),
 			TotalCashLimit:                 makeMoney(),
 			MaturityDate:                   makeDate(),
@@ -361,9 +365,9 @@ func makeAcctRefreshes(n int) []yodlee.DataExtractsAccount {
 			AccountType:                    gofakeit.RandomString([]string{"CHECKING", "SAVINGS", "CD", "BROKERAGE"}),
 			OriginationDate:                makeDate(),
 			TotalVestedBalance:             makeMoney(),
-			RewardBalance:                  []yodlee.RewardBalance{makeRewardBalance()},
+			RewardBalance:                  []*yodlee.RewardBalance{makeRewardBalance()},
 			SourceAccountStatus:            gofakeit.RandomString([]string{"ACTIVE", "CLOSED"}),
-			LinkedAccountIds:               []int64{makeAccountId(), makeAccountId()},
+			LinkedAccountIds:               []int64{makeAccountID(), makeAccountID()},
 			DerivedApr:                     float64(rand.Intn(30)) / 10.0,
 			PolicyEffectiveDate:            makeDate(),
 			TotalUnvestedBalance:           makeMoney(),
@@ -374,26 +378,26 @@ func makeAcctRefreshes(n int) []yodlee.DataExtractsAccount {
 			ShortBalance:                   makeMoney(),
 			Lender:                         gofakeit.Company(),
 			LastEmployeeContributionAmount: makeMoney(),
-			ProviderId:                     strconv.Itoa(int(makeProviderAccountId())),
+			ProviderID:                     strconv.Itoa(int(makeProviderAccountID())),
 			LastPaymentDate:                makeDate(),
 			PrimaryRewardUnit:              gofakeit.RandomString([]string{"MILES", "POINTS", "CASH_BACK"}),
 			LastPaymentAmount:              makeMoney(),
 			RemainingBalance:               makeMoney(),
 			UserClassification:             gofakeit.RandomString([]string{"BUSINESS", "PERSONAL"}),
-			BankTransferCode:               []yodlee.BankTransferCode{makeBankTransferCode()},
+			BankTransferCode:               []*yodlee.BankTransferCode{makeBankTransferCode()},
 			ExpirationDate:                 makeDate(),
-			Coverage:                       []yodlee.Coverage{makeCoverage()},
+			Coverage:                       []*yodlee.Coverage{makeCoverage()},
 			CashApr:                        float64(rand.Intn(30)) / 10.0,
 			OauthMigrationStatus:           gofakeit.RandomString([]string{"IN_PROGRESS", "COMPLETED"}),
 			DisplayedName:                  gofakeit.Name(),
-			SourceProviderAccountId:        makeProviderAccountId(),
+			SourceProviderAccountID:        makeProviderAccountID(),
 			AmountDue:                      makeMoney(),
 			CurrentLevel:                   gofakeit.Word(),
 			OriginalLoanAmount:             makeMoney(),
 			PolicyToDate:                   makeDate(),
 			LoanPayoffDetails:              makeLoanPayoffDetails(),
-			Container:                      gofakeit.RandomString([]string{"bank", "creditCard", "investment", "insurance", "loan", "reward", "realEstate"}),
-			IsOwnedAtSource:                gofakeit.Bool(),
+			CONTAINER:                      gofakeit.RandomString([]string{"bank", "creditCard", "investment", "insurance", "loan", "reward", "realEstate"}),
+			IsOwnedAtSource:                makeBool(),
 			LastEmployeeContributionDate:   makeDate(),
 			LastPayment:                    makeMoney(),
 			RecurringPayment:               makeMoney(),
@@ -403,19 +407,19 @@ func makeAcctRefreshes(n int) []yodlee.DataExtractsAccount {
 	return arr
 }
 
-func makeTxnRefreshes(n int) []yodlee.DataExtractsTransaction {
-	arr := make([]yodlee.DataExtractsTransaction, 0, n)
+func makeTxnRefreshes(n int) []*yodlee.DataExtractsTransaction {
+	arr := make([]*yodlee.DataExtractsTransaction, 0, n)
 	for range n {
-		arr = append(arr, yodlee.DataExtractsTransaction{
-			AccountId:                  makeAccountId(),
-			Id:                         makeTransactionId(),
+		arr = append(arr, &yodlee.DataExtractsTransaction{
+			AccountID:                  makeAccountID(),
+			ID:                         makeTransactionID(),
 			Date:                       makeDate(),
 			Quantity:                   makeAmount(),
-			SourceId:                   gofakeit.UUID(),
+			SourceID:                   gofakeit.UUID(),
 			Symbol:                     gofakeit.RandomString([]string{"AAPL", "GOOG", "AMZN", "TSLA", "MSFT"}),
 			CusipNumber:                gofakeit.Numerify("#########"),
 			SourceApcaNumber:           gofakeit.Numerify("######"),
-			HighLevelCategoryId:        int64(rand.Intn(100) + 1),
+			HighLevelCategoryID:        int64(rand.Intn(100) + 1),
 			Memo:                       gofakeit.Sentence(4),
 			Type:                       gofakeit.RandomString([]string{"BUY", "SELL", "DIVIDEND", "INTEREST"}),
 			Intermediary:               []string{gofakeit.Company()},
@@ -427,7 +431,7 @@ func makeTxnRefreshes(n int) []yodlee.DataExtractsTransaction {
 			TransactionDateTime:        makeDate(),
 			TypeAtSource:               gofakeit.Word(),
 			Valoren:                    gofakeit.Numerify("#######"),
-			IsManual:                   gofakeit.Bool(),
+			IsManual:                   makeBool(),
 			SourceBillerName:           gofakeit.Company(),
 			Merchant:                   makeMerchant(),
 			Sedol:                      gofakeit.Lexify("???????"),
@@ -436,7 +440,7 @@ func makeTxnRefreshes(n int) []yodlee.DataExtractsTransaction {
 			SubType:                    gofakeit.RandomString([]string{"REWARD", "ATM_DEPOSIT", "ATM_WITHDRAWAL", "TAX", "REFUND"}),
 			HoldingDescription:         gofakeit.Sentence(3),
 			Status:                     gofakeit.RandomString([]string{"POSTED", "PENDING", "SCHEDULED", "FAILED", "CLEARED"}),
-			DetailCategoryId:           int64(rand.Intn(1000) + 1),
+			DetailCategoryID:           int64(rand.Intn(1000) + 1),
 			Description:                makeDescription(),
 			SettleDate:                 makeDate(),
 			PostDateTime:               makeDate(),
@@ -444,34 +448,34 @@ func makeTxnRefreshes(n int) []yodlee.DataExtractsTransaction {
 			CategorySource:             gofakeit.RandomString([]string{"SYSTEM", "USER"}),
 			Principal:                  makeMoney(),
 			SourceBillerCode:           gofakeit.Numerify("######"),
-			IsDeleted:                  gofakeit.Bool(),
+			IsDeleted:                  makeBool(),
 			Interest:                   makeMoney(),
 			Commission:                 makeMoney(),
 			MerchantType:               gofakeit.RandomString([]string{"GOODS", "SERVICES", "OTHERS"}),
 			Amount:                     makeMoney(),
-			IsPhysical:                 gofakeit.Bool(),
+			IsPhysical:                 makeBool(),
 			IsRecurring:                gofakeit.RandomString([]string{"true", "false"}),
 			TransactionDate:            makeDate(),
 			CreatedDate:                makeDate(),
 			CONTAINER:                  gofakeit.RandomString([]string{"bank", "creditCard", "investment", "insurance", "loan"}),
 			BusinessCategory:           makeBusinessCategory(),
 			PostDate:                   makeDate(),
-			ParentCategoryId:           int64(rand.Intn(100) + 1),
+			ParentCategoryID:           int64(rand.Intn(100) + 1),
 			Category:                   gofakeit.RandomString([]string{"Food", "Travel", "Shopping", "Entertainment", "Utilities", "Income"}),
 			RunningBalance:             makeMoney(),
-			CategoryId:                 int64(rand.Intn(1000) + 1),
+			CategoryID:                 int64(rand.Intn(1000) + 1),
 			Isin:                       gofakeit.Lexify("??##########"),
 		})
 	}
 	return arr
 }
 
-func makeHoldRefreshes(n int) []yodlee.DataExtractsHolding {
-	arr := make([]yodlee.DataExtractsHolding, 0, n)
+func makeHoldRefreshes(n int) []*yodlee.DataExtractsHolding {
+	arr := make([]*yodlee.DataExtractsHolding, 0, n)
 	for range n {
-		arr = append(arr, yodlee.DataExtractsHolding{
-			AccountId:               makeAccountId(),
-			Id:                      makeHoldingId(),
+		arr = append(arr, &yodlee.DataExtractsHolding{
+			AccountID:               makeAccountID(),
+			ID:                      makeHoldingID(),
 			LastUpdated:             makeDate(),
 			HoldingType:             makeHoldingName(),
 			Symbol:                  gofakeit.RandomString([]string{"AAPL", "GOOG", "AMZN", "TSLA", "MSFT", "SPY", "QQQ"}),
@@ -488,7 +492,7 @@ func makeHoldRefreshes(n int) []yodlee.DataExtractsHolding {
 			Price:                   makeMoney(),
 			Term:                    gofakeit.RandomString([]string{"SHORT", "LONG"}),
 			ContractQuantity:        makeAmount(),
-			IsShort:                 gofakeit.Bool(),
+			IsShort:                 makeBool(),
 			Value:                   makeMoney(),
 			ExpirationDate:          makeDate(),
 			InterestRate:            float64(rand.Intn(20)) / 10.0,
@@ -497,7 +501,7 @@ func makeHoldRefreshes(n int) []yodlee.DataExtractsHolding {
 			Sedol:                   gofakeit.Lexify("???????"),
 			VestedSharesExercisable: makeAmount(),
 			Spread:                  makeMoney(),
-			ProviderAccountId:       makeProviderAccountId(),
+			ProviderAccountID:       makeProviderAccountID(),
 			EnrichedDescription:     gofakeit.Sentence(4),
 			CouponRate:              float64(rand.Intn(100)) / 10.0,
 			CreatedDate:             makeDate(),
@@ -514,25 +518,25 @@ func makeHoldRefreshes(n int) []yodlee.DataExtractsHolding {
 }
 
 func makeCnctResponses(n int) yodlee.ProviderAccountResponse {
-	arr := make([]yodlee.ProviderAccount, 0, n)
+	arr := make([]*yodlee.ProviderAccount, 0, n)
 	for range n {
-		arr = append(arr, yodlee.ProviderAccount{
-			Id:                   makeProviderAccountId(),
+		arr = append(arr, &yodlee.ProviderAccount{
+			ID:                   makeProviderAccountID(),
 			LastUpdated:          makeDate(),
-			RequestId:            gofakeit.UUID(),
+			RequestID:            gofakeit.UUID(),
 			OauthMigrationStatus: gofakeit.RandomString([]string{"IN_PROGRESS", "TO_BE_MIGRATED", "COMPLETED"}),
-			IsManual:             gofakeit.Bool(),
-			IsRealTimeMFA:        gofakeit.Bool(),
+			IsManual:             makeBool(),
+			IsRealTimeMFA:        makeBool(),
 			CreatedDate:          makeDate(),
 			AggregationSource:    gofakeit.RandomString([]string{"SYSTEM", "USER"}),
-			ProviderId:           makeProviderAccountId(),
-			ConsentId:            int64(rand.Intn(10000) + 1),
+			ProviderID:           makeProviderAccountID(),
+			ConsentID:            int64(rand.Intn(10000) + 1),
 			AuthType:             gofakeit.RandomString([]string{"OAUTH", "CREDENTIALS", "MFA_CREDENTIALS"}),
-			Dataset:              []yodlee.AccountDataset{makeAccountDataset()},
+			Dataset:              []*yodlee.AccountDataset{makeAccountDataset()},
 			Status:               gofakeit.RandomString([]string{"LOGIN_IN_PROGRESS", "USER_INPUT_REQUIRED", "IN_PROGRESS", "PARTIAL_SUCCESS", "SUCCESS", "FAILED"}),
-			Preferences: yodlee.ProviderAccountPreferences{
+			Preferences: &yodlee.ProviderAccountPreferences{
 				IsDataExtractsEnabled:   gofakeit.Bool(),
-				LinkedProviderAccountId: makeProviderAccountId(),
+				LinkedProviderAccountID: makeProviderAccountID(),
 				IsAutoRefreshEnabled:    gofakeit.Bool(),
 			},
 		})
@@ -541,15 +545,15 @@ func makeCnctResponses(n int) yodlee.ProviderAccountResponse {
 }
 
 func makeAcctResponses(n int) yodlee.AccountResponse {
-	arr := make([]yodlee.Account, 0, n)
+	arr := make([]*yodlee.Account, 0, n)
 	for range n {
-		arr = append(arr, yodlee.Account{
-			ProviderAccountId:              makeProviderAccountId(),
-			Id:                             makeAccountId(),
+		arr = append(arr, &yodlee.Account{
+			ProviderAccountID:              makeProviderAccountID(),
+			ID:                             makeAccountID(),
 			LastUpdated:                    makeDate(),
 			AccountName:                    makeAccountName(),
 			AvailableCash:                  makeMoney(),
-			IncludeInNetWorth:              gofakeit.Bool(),
+			IncludeInNetWorth:              makeBool(),
 			MoneyMarketBalance:             makeMoney(),
 			EnrollmentDate:                 makeDate(),
 			EstimatedDate:                  makeDate(),
@@ -567,7 +571,7 @@ func makeAcctResponses(n int) yodlee.AccountResponse {
 			AvailableCredit:                makeMoney(),
 			SourceProductName:              gofakeit.AppName(),
 			CurrentBalance:                 makeMoney(),
-			IsManual:                       gofakeit.Bool(),
+			IsManual:                       makeBool(),
 			Profile:                        makeAccountProfile(),
 			EscrowBalance:                  makeMoney(),
 			NextLevel:                      gofakeit.Word(),
@@ -577,7 +581,7 @@ func makeAcctResponses(n int) yodlee.AccountResponse {
 			LoanPayByDate:                  makeDate(),
 			FaceAmount:                     makeMoney(),
 			PolicyFromDate:                 makeDate(),
-			SourceLoanOffsetEnabled:        gofakeit.Bool(),
+			SourceLoanOffsetEnabled:        makeBool(),
 			PremiumPaymentTerm:             gofakeit.RandomString([]string{"MONTHLY", "ANNUAL", "QUARTERLY"}),
 			PolicyTerm:                     gofakeit.RandomString([]string{"1_YEAR", "5_YEAR", "10_YEAR"}),
 			RepaymentPlanType:              gofakeit.RandomString([]string{"STANDARD", "GRADUATED", "INCOME_BASED"}),
@@ -595,7 +599,7 @@ func makeAcctResponses(n int) yodlee.AccountResponse {
 			DeathBenefit:                   makeMoney(),
 			Address:                        makeAccountAddress(),
 			CashValue:                      makeMoney(),
-			Holder:                         []yodlee.AccountHolder{makeAccountHolder()},
+			Holder:                         []*yodlee.AccountHolder{makeAccountHolder()},
 			HomeValue:                      makeMoney(),
 			AccountNumber:                  gofakeit.Numerify("############"),
 			CreatedDate:                    makeDate(),
@@ -603,15 +607,15 @@ func makeAcctResponses(n int) yodlee.AccountResponse {
 			BusinessInformation:            makeBusinessInformation(),
 			MaxRedraw:                      makeMoney(),
 			Collateral:                     gofakeit.Word(),
-			Dataset:                        []yodlee.AccountDataset{makeAccountDataset()},
+			Dataset:                        []*yodlee.AccountDataset{makeAccountDataset()},
 			RunningBalance:                 makeMoney(),
-			SourceId:                       gofakeit.UUID(),
+			SourceID:                       gofakeit.UUID(),
 			DueDate:                        makeDate(),
 			Frequency:                      gofakeit.RandomString([]string{"DAILY", "WEEKLY", "BIWEEKLY", "MONTHLY", "ANNUALLY"}),
 			SourceAccountOwnership:         gofakeit.RandomString([]string{"INDIVIDUAL", "JOINT"}),
 			MaturityAmount:                 makeMoney(),
-			AssociatedProviderAccountId:    []int64{makeProviderAccountId()},
-			IsAsset:                        gofakeit.Bool(),
+			AssociatedProviderAccountID:    []int64{makeProviderAccountID()},
+			IsAsset:                        makeBool(),
 			PrincipalBalance:               makeMoney(),
 			TotalCashLimit:                 makeMoney(),
 			MaturityDate:                   makeDate(),
@@ -620,9 +624,9 @@ func makeAcctResponses(n int) yodlee.AccountResponse {
 			AccountType:                    gofakeit.RandomString([]string{"CHECKING", "SAVINGS", "CD", "BROKERAGE"}),
 			OriginationDate:                makeDate(),
 			TotalVestedBalance:             makeMoney(),
-			RewardBalance:                  []yodlee.RewardBalance{makeRewardBalance()},
+			RewardBalance:                  []*yodlee.RewardBalance{makeRewardBalance()},
 			SourceAccountStatus:            gofakeit.RandomString([]string{"ACTIVE", "CLOSED"}),
-			LinkedAccountIds:               []int64{makeAccountId(), makeAccountId()},
+			LinkedAccountIds:               []int64{makeAccountID(), makeAccountID()},
 			DerivedApr:                     float64(rand.Intn(30)) / 10.0,
 			PolicyEffectiveDate:            makeDate(),
 			TotalUnvestedBalance:           makeMoney(),
@@ -633,20 +637,20 @@ func makeAcctResponses(n int) yodlee.AccountResponse {
 			ShortBalance:                   makeMoney(),
 			Lender:                         gofakeit.Company(),
 			LastEmployeeContributionAmount: makeMoney(),
-			ProviderId:                     strconv.Itoa(int(makeProviderAccountId())),
+			ProviderID:                     strconv.Itoa(int(makeProviderAccountID())),
 			LastPaymentDate:                makeDate(),
 			PrimaryRewardUnit:              gofakeit.RandomString([]string{"MILES", "POINTS", "CASH_BACK"}),
 			LastPaymentAmount:              makeMoney(),
 			RemainingBalance:               makeMoney(),
 			UserClassification:             gofakeit.RandomString([]string{"BUSINESS", "PERSONAL"}),
-			BankTransferCode:               []yodlee.BankTransferCode{makeBankTransferCode()},
+			BankTransferCode:               []*yodlee.BankTransferCode{makeBankTransferCode()},
 			ExpirationDate:                 makeDate(),
-			Coverage:                       []yodlee.Coverage{makeCoverage()},
+			Coverage:                       []*yodlee.Coverage{makeCoverage()},
 			CashApr:                        float64(rand.Intn(30)) / 10.0,
 			AutoRefresh:                    makeAutoRefresh(),
 			OauthMigrationStatus:           gofakeit.RandomString([]string{"IN_PROGRESS", "COMPLETED"}),
 			DisplayedName:                  gofakeit.Name(),
-			FullAccountNumberList: yodlee.FullAccountNumberList{
+			FullAccountNumberList: &yodlee.FullAccountNumberList{
 				PaymentAccountNumber:   gofakeit.Numerify("############"),
 				TokenizedAccountNumber: gofakeit.UUID(),
 				UnmaskedAccountNumber:  gofakeit.Numerify("################"),
@@ -658,7 +662,7 @@ func makeAcctResponses(n int) yodlee.AccountResponse {
 			LoanPayoffDetails:            makeLoanPayoffDetails(),
 			PaymentProfile:               makePaymentProfile(),
 			CONTAINER:                    gofakeit.RandomString([]string{"bank", "creditCard", "investment", "insurance", "loan", "reward", "realEstate"}),
-			IsOwnedAtSource:              gofakeit.Bool(),
+			IsOwnedAtSource:              makeBool(),
 			LastEmployeeContributionDate: makeDate(),
 			LastPayment:                  makeMoney(),
 			RecurringPayment:             makeMoney(),
@@ -669,18 +673,18 @@ func makeAcctResponses(n int) yodlee.AccountResponse {
 }
 
 func makeTxnResponses(n int) yodlee.TransactionResponse {
-	arr := make([]yodlee.TransactionWithDateTime, 0, n)
+	arr := make([]*yodlee.TransactionWithDateTime, 0, n)
 	for range n {
-		arr = append(arr, yodlee.TransactionWithDateTime{
-			AccountId:                  makeAccountId(),
-			Id:                         makeTransactionId(),
+		arr = append(arr, &yodlee.TransactionWithDateTime{
+			AccountID:                  makeAccountID(),
+			ID:                         makeTransactionID(),
 			Date:                       makeDate(),
 			Quantity:                   makeAmount(),
-			SourceId:                   gofakeit.UUID(),
+			SourceID:                   gofakeit.UUID(),
 			Symbol:                     gofakeit.RandomString([]string{"AAPL", "GOOG", "AMZN", "TSLA", "MSFT"}),
 			CusipNumber:                gofakeit.Numerify("#########"),
 			SourceApcaNumber:           gofakeit.Numerify("######"),
-			HighLevelCategoryId:        int64(rand.Intn(100) + 1),
+			HighLevelCategoryID:        int64(rand.Intn(100) + 1),
 			Memo:                       gofakeit.Sentence(4),
 			Type:                       gofakeit.RandomString([]string{"BUY", "SELL", "DIVIDEND", "INTEREST"}),
 			Intermediary:               []string{gofakeit.Company()},
@@ -692,7 +696,7 @@ func makeTxnResponses(n int) yodlee.TransactionResponse {
 			TransactionDateTime:        makeDate(),
 			TypeAtSource:               gofakeit.Word(),
 			Valoren:                    gofakeit.Numerify("#######"),
-			IsManual:                   gofakeit.Bool(),
+			IsManual:                   makeBool(),
 			SourceBillerName:           gofakeit.Company(),
 			Merchant:                   makeMerchant(),
 			Sedol:                      gofakeit.Lexify("???????"),
@@ -701,7 +705,7 @@ func makeTxnResponses(n int) yodlee.TransactionResponse {
 			SubType:                    gofakeit.RandomString([]string{"REWARD", "ATM_DEPOSIT", "ATM_WITHDRAWAL", "TAX", "REFUND"}),
 			HoldingDescription:         gofakeit.Sentence(3),
 			Status:                     gofakeit.RandomString([]string{"POSTED", "PENDING", "SCHEDULED", "FAILED", "CLEARED"}),
-			DetailCategoryId:           int64(rand.Intn(1000) + 1),
+			DetailCategoryID:           int64(rand.Intn(1000) + 1),
 			Description:                makeDescription(),
 			SettleDate:                 makeDate(),
 			PostDateTime:               makeDate(),
@@ -713,17 +717,17 @@ func makeTxnResponses(n int) yodlee.TransactionResponse {
 			Commission:                 makeMoney(),
 			MerchantType:               gofakeit.RandomString([]string{"GOODS", "SERVICES", "OTHERS"}),
 			Amount:                     makeMoney(),
-			IsPhysical:                 gofakeit.Bool(),
+			IsPhysical:                 makeBool(),
 			IsRecurring:                gofakeit.RandomString([]string{"true", "false"}),
 			TransactionDate:            makeDate(),
 			CreatedDate:                makeDate(),
 			CONTAINER:                  gofakeit.RandomString([]string{"bank", "creditCard", "investment", "insurance", "loan"}),
 			BusinessCategory:           makeBusinessCategory(),
 			PostDate:                   makeDate(),
-			ParentCategoryId:           int64(rand.Intn(100) + 1),
+			ParentCategoryID:           int64(rand.Intn(100) + 1),
 			Category:                   gofakeit.RandomString([]string{"Food", "Travel", "Shopping", "Entertainment", "Utilities", "Income"}),
 			RunningBalance:             makeMoney(),
-			CategoryId:                 int64(rand.Intn(1000) + 1),
+			CategoryID:                 int64(rand.Intn(1000) + 1),
 			Isin:                       gofakeit.Lexify("??##########"),
 		})
 	}
@@ -731,17 +735,17 @@ func makeTxnResponses(n int) yodlee.TransactionResponse {
 }
 
 func makeHoldResponses(n int) yodlee.HoldingResponse {
-	arr := make([]yodlee.Holding, 0, n)
+	arr := make([]*yodlee.Holding, 0, n)
 	for range n {
-		arr = append(arr, yodlee.Holding{
-			AccountId:               makeAccountId(),
-			Id:                      makeHoldingId(),
+		arr = append(arr, &yodlee.Holding{
+			AccountID:               makeAccountID(),
+			ID:                      makeHoldingID(),
 			LastUpdated:             makeDate(),
 			HoldingType:             makeHoldingName(),
 			Symbol:                  gofakeit.RandomString([]string{"AAPL", "GOOG", "AMZN", "TSLA", "MSFT", "SPY", "QQQ"}),
 			ExercisedQuantity:       makeAmount(),
 			CusipNumber:             gofakeit.Numerify("#########"),
-			AssetClassification:     []yodlee.AssetClassification{makeAssetClassification()},
+			AssetClassification:     []*yodlee.AssetClassification{makeAssetClassification()},
 			VestedQuantity:          makeAmount(),
 			Description:             gofakeit.Sentence(5),
 			UnvestedValue:           makeMoney(),
@@ -753,17 +757,17 @@ func makeHoldResponses(n int) yodlee.HoldingResponse {
 			Price:                   makeMoney(),
 			Term:                    gofakeit.RandomString([]string{"SHORT", "LONG"}),
 			ContractQuantity:        makeAmount(),
-			IsShort:                 gofakeit.Bool(),
+			IsShort:                 makeBool(),
 			Value:                   makeMoney(),
 			ExpirationDate:          makeDate(),
 			InterestRate:            float64(rand.Intn(20)) / 10.0,
-			IsManual:                gofakeit.Bool(),
+			IsManual:                makeBool(),
 			AccruedInterest:         makeMoney(),
 			GrantDate:               makeDate(),
 			Sedol:                   gofakeit.Lexify("???????"),
 			VestedSharesExercisable: makeAmount(),
 			Spread:                  makeMoney(),
-			ProviderAccountId:       makeProviderAccountId(),
+			ProviderAccountID:       makeProviderAccountID(),
 			EnrichedDescription:     gofakeit.Sentence(4),
 			CouponRate:              float64(rand.Intn(100)) / 10.0,
 			CreatedDate:             makeDate(),
@@ -834,8 +838,8 @@ func ExecuteDemoProducer(serverConfig infra.Config, kafkaConfig *sarama.Config) 
 		}
 
 		producer.Input() <- &sarama.ProducerMessage{
-			Topic: string(topic),
-			Key:   sarama.StringEncoder(makePartyId()),
+			Topic: topic,
+			Key:   sarama.StringEncoder(makePartyID()),
 			Value: sarama.ByteEncoder(v),
 		}
 	}

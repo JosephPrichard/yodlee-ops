@@ -3,11 +3,12 @@ package svc
 import (
 	"context"
 	"testing"
+	"time"
+	"yodleeops/external/yodlee"
 
 	"yodleeops/infra"
 	"yodleeops/infra/fakes"
 	"yodleeops/testutil"
-	"yodleeops/yodlee"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/google/go-cmp/cmp"
@@ -22,7 +23,7 @@ var fiMessageOpts = []cmp.Option{cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp
 func setupIngestionTest(t *testing.T) *State {
 	s3Client := testutil.NewVirtualS3Client(t) // Virtualized S3
 
-	state := &State{S3Client: s3Client}
+	state := &State{S3Client: s3Client, GetTime: time.Now}
 	state.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
 
 	return state
@@ -34,18 +35,19 @@ func TestIngestCnctResponses(t *testing.T) {
 	state := setupIngestionTest(t)
 	stateCtx := Context{Context: ctx, State: state}
 
-	putResults := IngestCnctResponses(stateCtx, "p1", yodlee.ProviderAccountResponse{
-		ProviderAccount: []yodlee.ProviderAccount{
+	putResults := IngestCnctResponses(stateCtx, "p1", &yodlee.ProviderAccountResponse{
+		ProviderAccount: []*yodlee.ProviderAccount{
 			{
-				Id:          1,
+				ID:          1,
 				LastUpdated: "2025-06-12",
-				RequestId:   "REQUEST",
+				RequestID:   "REQUEST",
 			},
 			{
-				Id:          100,
+				ID:          100,
 				LastUpdated: "2025-06-13",
-				RequestId:   "REQUEST",
+				RequestID:   "REQUEST",
 			},
+			nil,
 		},
 	})
 	assert.Equal(t, 2, len(putResults))
@@ -55,16 +57,16 @@ func TestIngestCnctResponses(t *testing.T) {
 			Bucket: state.S3Client.CnctBucket,
 			Key:    "p1/1/1/2025-06-12",
 			Value: OpsProviderAccount{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctResponseTopic},
-				Data:         yodlee.ProviderAccount{Id: 1, LastUpdated: "2025-06-12", RequestId: "REQUEST"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctResponseTopic},
+				Data:         &yodlee.ProviderAccount{ID: 1, LastUpdated: "2025-06-12", RequestID: "REQUEST"},
 			},
 		},
 		{
 			Bucket: state.S3Client.CnctBucket,
 			Key:    "p1/1/100/2025-06-13",
 			Value: OpsProviderAccount{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctResponseTopic},
-				Data:         yodlee.ProviderAccount{Id: 100, LastUpdated: "2025-06-13", RequestId: "REQUEST"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctResponseTopic},
+				Data:         &yodlee.ProviderAccount{ID: 100, LastUpdated: "2025-06-13", RequestID: "REQUEST"},
 			},
 		},
 	}
@@ -77,17 +79,18 @@ func TestIngestAcctResponses(t *testing.T) {
 	state := setupIngestionTest(t)
 	stateCtx := Context{Context: ctx, State: state}
 
-	putResults := IngestAcctResponses(stateCtx, "p1", yodlee.AccountResponse{
-		Account: []yodlee.Account{
+	putResults := IngestAcctResponses(stateCtx, "p1", &yodlee.AccountResponse{
+		Account: []*yodlee.Account{
+			nil,
 			{
-				ProviderAccountId: 1,
-				Id:                1,
+				ProviderAccountID: 1,
+				ID:                1,
 				LastUpdated:       "2025-06-12",
 				AccountName:       "Checking Data",
 			},
 			{
-				ProviderAccountId: 100,
-				Id:                200,
+				ProviderAccountID: 100,
+				ID:                200,
 				LastUpdated:       "2025-06-13",
 				AccountName:       "Savings Data",
 			},
@@ -100,16 +103,16 @@ func TestIngestAcctResponses(t *testing.T) {
 			Bucket: state.S3Client.AcctBucket,
 			Key:    "p1/1/1/1/2025-06-12",
 			Value: OpsAccount{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctResponseTopic},
-				Data:         yodlee.Account{ProviderAccountId: 1, Id: 1, LastUpdated: "2025-06-12", AccountName: "Checking Data"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctResponseTopic},
+				Data:         &yodlee.Account{ProviderAccountID: 1, ID: 1, LastUpdated: "2025-06-12", AccountName: "Checking Data"},
 			},
 		},
 		{
 			Bucket: state.S3Client.AcctBucket,
 			Key:    "p1/1/100/200/2025-06-13",
 			Value: OpsAccount{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctResponseTopic},
-				Data:         yodlee.Account{ProviderAccountId: 100, Id: 200, LastUpdated: "2025-06-13", AccountName: "Savings Data"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctResponseTopic},
+				Data:         &yodlee.Account{ProviderAccountID: 100, ID: 200, LastUpdated: "2025-06-13", AccountName: "Savings Data"},
 			},
 		},
 	}
@@ -122,20 +125,21 @@ func TestIngestHoldResponses(t *testing.T) {
 	state := setupIngestionTest(t)
 	stateCtx := Context{Context: ctx, State: state}
 
-	putResults := IngestHoldResponses(stateCtx, "p1", yodlee.HoldingResponse{
-		Holding: []yodlee.Holding{
+	putResults := IngestHoldResponses(stateCtx, "p1", &yodlee.HoldingResponse{
+		Holding: []*yodlee.Holding{
 			{
-				AccountId:   1,
-				Id:          1,
+				AccountID:   1,
+				ID:          1,
 				LastUpdated: "2025-06-12",
 				HoldingType: "Security",
 			},
 			{
-				AccountId:   200,
-				Id:          100,
+				AccountID:   200,
+				ID:          100,
 				LastUpdated: "2025-06-13",
 				HoldingType: "Stock",
 			},
+			nil,
 		},
 	})
 	assert.Equal(t, 2, len(putResults))
@@ -145,16 +149,16 @@ func TestIngestHoldResponses(t *testing.T) {
 			Bucket: state.S3Client.HoldBucket,
 			Key:    "p1/1/1/1/2025-06-12",
 			Value: OpsHolding{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldResponseTopic},
-				Data:         yodlee.Holding{AccountId: 1, Id: 1, LastUpdated: "2025-06-12", HoldingType: "Security"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldResponseTopic},
+				Data:         &yodlee.Holding{AccountID: 1, ID: 1, LastUpdated: "2025-06-12", HoldingType: "Security"},
 			},
 		},
 		{
 			Bucket: state.S3Client.HoldBucket,
 			Key:    "p1/1/200/100/2025-06-13",
 			Value: OpsHolding{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldResponseTopic},
-				Data:         yodlee.Holding{AccountId: 200, Id: 100, LastUpdated: "2025-06-13", HoldingType: "Stock"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldResponseTopic},
+				Data:         &yodlee.Holding{AccountID: 200, ID: 100, LastUpdated: "2025-06-13", HoldingType: "Stock"},
 			},
 		},
 	}
@@ -167,17 +171,18 @@ func TestIngestTxnResponses(t *testing.T) {
 	state := setupIngestionTest(t)
 	stateCtx := Context{Context: ctx, State: state}
 
-	putResults := IngestTxnResponses(stateCtx, "p1", yodlee.TransactionResponse{
-		Transaction: []yodlee.TransactionWithDateTime{
+	putResults := IngestTxnResponses(stateCtx, "p1", &yodlee.TransactionResponse{
+		Transaction: []*yodlee.TransactionWithDateTime{
 			{
-				AccountId:   1,
-				Id:          1,
+				AccountID:   1,
+				ID:          1,
 				Date:        "2025-06-11T07:06:18Z",
 				CheckNumber: "123",
 			},
+			nil,
 			{
-				AccountId:   200,
-				Id:          200,
+				AccountID:   200,
+				ID:          200,
 				Date:        "2025-06-13T07:06:18Z",
 				CheckNumber: "123",
 			},
@@ -190,16 +195,16 @@ func TestIngestTxnResponses(t *testing.T) {
 			Bucket: state.S3Client.TxnBucket,
 			Key:    "p1/1/1/1/2025-06-11T07:06:18Z",
 			Value: OpsTransaction{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnResponseTopic},
-				Data:         yodlee.TransactionWithDateTime{AccountId: 1, Id: 1, Date: "2025-06-11T07:06:18Z", CheckNumber: "123"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnResponseTopic},
+				Data:         &yodlee.TransactionWithDateTime{AccountID: 1, ID: 1, Date: "2025-06-11T07:06:18Z", CheckNumber: "123"},
 			},
 		},
 		{
 			Bucket: state.S3Client.TxnBucket,
 			Key:    "p1/1/200/200/2025-06-13T07:06:18Z",
 			Value: OpsTransaction{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnResponseTopic},
-				Data:         yodlee.TransactionWithDateTime{AccountId: 200, Id: 200, Date: "2025-06-13T07:06:18Z", CheckNumber: "123"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnResponseTopic},
+				Data:         &yodlee.TransactionWithDateTime{AccountID: 200, ID: 200, Date: "2025-06-13T07:06:18Z", CheckNumber: "123"},
 			},
 		},
 	}
@@ -212,15 +217,16 @@ func TestIngestCnctRefreshes(t *testing.T) {
 	state := setupIngestionTest(t)
 	stateCtx := Context{Context: ctx, State: state}
 
-	result := IngestCnctRefreshes(stateCtx, "p1", []yodlee.DataExtractsProviderAccount{
+	result := IngestCnctRefreshes(stateCtx, "p1", []*yodlee.DataExtractsProviderAccount{
+		nil,
 		{
-			IsDeleted: true,
-			Id:        10,
+			IsDeleted: new(true),
+			ID:        10,
 		},
 		{
-			Id:          99,
+			ID:          99,
 			LastUpdated: "2025-06-13",
-			RequestId:   "REQUEST",
+			RequestID:   "REQUEST",
 		},
 	})
 	assert.Equal(t, 1, len(result.PutResults))
@@ -231,8 +237,8 @@ func TestIngestCnctRefreshes(t *testing.T) {
 			Bucket: state.S3Client.CnctBucket,
 			Key:    "p1/1/99/2025-06-13",
 			Value: OpsProviderAccountRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic},
-				Data:         yodlee.DataExtractsProviderAccount{Id: 99, LastUpdated: "2025-06-13", RequestId: "REQUEST"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctRefreshTopic},
+				Data:         &yodlee.DataExtractsProviderAccount{ID: 99, LastUpdated: "2025-06-13", RequestID: "REQUEST"},
 			},
 		},
 	}
@@ -274,18 +280,19 @@ func TestIngestAcctRefreshes(t *testing.T) {
 	state := setupIngestionTest(t)
 	stateCtx := Context{Context: ctx, State: state}
 
-	result := IngestAcctsRefreshes(stateCtx, "p1", []yodlee.DataExtractsAccount{
+	result := IngestAcctsRefreshes(stateCtx, "p1", []*yodlee.DataExtractsAccount{
 		{
-			IsDeleted:         true,
-			ProviderAccountId: 10,
-			Id:                100,
+			IsDeleted:         new(true),
+			ProviderAccountID: 10,
+			ID:                100,
 		},
 		{
-			ProviderAccountId: 99,
-			Id:                999,
+			ProviderAccountID: 99,
+			ID:                999,
 			LastUpdated:       "2025-06-13",
 			AccountName:       "Savings Data",
 		},
+		nil,
 	})
 	assert.Equal(t, 1, len(result.PutResults))
 	require.Empty(t, result.DeleteErrors)
@@ -295,8 +302,8 @@ func TestIngestAcctRefreshes(t *testing.T) {
 			Bucket: state.S3Client.AcctBucket,
 			Key:    "p1/1/99/999/2025-06-13",
 			Value: OpsAccountRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctRefreshTopic},
-				Data:         yodlee.DataExtractsAccount{ProviderAccountId: 99, Id: 999, LastUpdated: "2025-06-13", AccountName: "Savings Data"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctRefreshTopic},
+				Data:         &yodlee.DataExtractsAccount{ProviderAccountID: 99, ID: 999, LastUpdated: "2025-06-13", AccountName: "Savings Data"},
 			},
 		},
 	}
@@ -338,15 +345,16 @@ func TestIngestTxnRefreshes(t *testing.T) {
 	state := setupIngestionTest(t)
 	stateCtx := Context{Context: ctx, State: state}
 
-	result := IngestTxnRefreshes(stateCtx, "p1", []yodlee.DataExtractsTransaction{
+	result := IngestTxnRefreshes(stateCtx, "p1", []*yodlee.DataExtractsTransaction{
 		{
-			IsDeleted: true,
-			AccountId: 100,
-			Id:        3000,
+			IsDeleted: new(true),
+			AccountID: 100,
+			ID:        3000,
 		},
+		nil,
 		{
-			AccountId:   999,
-			Id:          9999,
+			AccountID:   999,
+			ID:          9999,
 			Date:        "2025-06-13T07:06:18Z",
 			CheckNumber: "123",
 		},
@@ -359,8 +367,8 @@ func TestIngestTxnRefreshes(t *testing.T) {
 			Bucket: state.S3Client.TxnBucket,
 			Key:    "p1/1/999/9999/2025-06-13T07:06:18Z",
 			Value: OpsTransactionRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnRefreshTopic},
-				Data:         yodlee.DataExtractsTransaction{AccountId: 999, Id: 9999, Date: "2025-06-13T07:06:18Z", CheckNumber: "123"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnRefreshTopic},
+				Data:         &yodlee.DataExtractsTransaction{AccountID: 999, ID: 9999, Date: "2025-06-13T07:06:18Z", CheckNumber: "123"},
 			},
 		},
 	}
@@ -402,19 +410,20 @@ func TestIngestHoldRefreshes(t *testing.T) {
 	state := setupIngestionTest(t)
 	stateCtx := Context{Context: ctx, State: state}
 
-	result := IngestHoldRefreshes(stateCtx, "p1", []yodlee.DataExtractsHolding{
+	result := IngestHoldRefreshes(stateCtx, "p1", []*yodlee.DataExtractsHolding{
 		// holdings can't be deleted individually (only the account that contains the holdings can be deleted).
 		//{
 		//	IsDeleted:   true,
-		//	ExtnAcctId:  "a1",
-		//	ExtnHoldId:  "h1",
+		//	ExtnAcctID:  "a1",
+		//	ExtnHoldID:  "h1",
 		//},
 		{
-			AccountId:   999,
-			Id:          9999,
+			AccountID:   999,
+			ID:          9999,
 			LastUpdated: "2025-06-13",
 			HoldingType: "Stock",
 		},
+		nil,
 	})
 	assert.Equal(t, 1, len(result.PutResults))
 	require.Empty(t, result.DeleteErrors)
@@ -424,8 +433,8 @@ func TestIngestHoldRefreshes(t *testing.T) {
 			Bucket: state.S3Client.HoldBucket,
 			Key:    "p1/1/999/9999/2025-06-13",
 			Value: OpsHoldingRefresh{
-				OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldRefreshTopic},
-				Data:         yodlee.DataExtractsHolding{AccountId: 999, Id: 9999, LastUpdated: "2025-06-13", HoldingType: "Stock"},
+				OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldRefreshTopic},
+				Data:         &yodlee.DataExtractsHolding{AccountID: 999, ID: 9999, LastUpdated: "2025-06-13", HoldingType: "Stock"},
 			},
 		},
 	}
@@ -534,12 +543,12 @@ func TestIngest_PutFailure(t *testing.T) {
 		state := setupTest(failKey)
 		stateCtx := Context{Context: ctx, State: state}
 
-		input := yodlee.ProviderAccountResponse{
-			ProviderAccount: []yodlee.ProviderAccount{
+		input := &yodlee.ProviderAccountResponse{
+			ProviderAccount: []*yodlee.ProviderAccount{
 				{
-					Id:          90,
+					ID:          90,
 					LastUpdated: "2025-06-12",
-					RequestId:   "REQUEST",
+					RequestID:   "REQUEST",
 				},
 			},
 		}
@@ -548,7 +557,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutCnctResult{
 			{
 				Key:   failKey,
-				Input: OpsProviderAccount{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctResponseTopic}, Data: input.ProviderAccount[0]},
+				Input: OpsProviderAccount{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctResponseTopic}, Data: input.ProviderAccount[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutCnctResult]()...)
@@ -559,11 +568,11 @@ func TestIngest_PutFailure(t *testing.T) {
 		state := setupTest(failKey)
 		stateCtx := Context{Context: ctx, State: state}
 
-		input := yodlee.AccountResponse{
-			Account: []yodlee.Account{
+		input := &yodlee.AccountResponse{
+			Account: []*yodlee.Account{
 				{
-					ProviderAccountId: 90,
-					Id:                900,
+					ProviderAccountID: 90,
+					ID:                900,
 					LastUpdated:       "2025-06-12",
 					AccountName:       "Checking Data",
 				},
@@ -574,7 +583,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutAcctResult{
 			{
 				Key:   failKey,
-				Input: OpsAccount{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctResponseTopic}, Data: input.Account[0]},
+				Input: OpsAccount{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctResponseTopic}, Data: input.Account[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutAcctResult]()...)
@@ -585,11 +594,11 @@ func TestIngest_PutFailure(t *testing.T) {
 		state := setupTest(failKey)
 		stateCtx := Context{Context: ctx, State: state}
 
-		input := yodlee.HoldingResponse{
-			Holding: []yodlee.Holding{
+		input := &yodlee.HoldingResponse{
+			Holding: []*yodlee.Holding{
 				{
-					AccountId:   900,
-					Id:          9000,
+					AccountID:   900,
+					ID:          9000,
 					LastUpdated: "2025-06-12",
 					HoldingType: "Security",
 				},
@@ -600,7 +609,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutHoldResult{
 			{
 				Key:   failKey,
-				Input: OpsHolding{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldResponseTopic}, Data: input.Holding[0]},
+				Input: OpsHolding{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldResponseTopic}, Data: input.Holding[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutHoldResult]()...)
@@ -611,11 +620,11 @@ func TestIngest_PutFailure(t *testing.T) {
 		state := setupTest(failKey)
 		stateCtx := Context{Context: ctx, State: state}
 
-		input := yodlee.TransactionResponse{
-			Transaction: []yodlee.TransactionWithDateTime{
+		input := &yodlee.TransactionResponse{
+			Transaction: []*yodlee.TransactionWithDateTime{
 				{
-					AccountId:   900,
-					Id:          9000,
+					AccountID:   900,
+					ID:          9000,
 					Date:        "2025-06-11T07:06:18Z",
 					CheckNumber: "123",
 				},
@@ -626,7 +635,7 @@ func TestIngest_PutFailure(t *testing.T) {
 		want := []PutTxnResult{
 			{
 				Key:   failKey,
-				Input: OpsTransaction{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnResponseTopic}, Data: input.Transaction[0]},
+				Input: OpsTransaction{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnResponseTopic}, Data: input.Transaction[0]},
 			},
 		}
 		testutil.Equal(t, want, putResults, putResultOpts[PutTxnResult]()...)
@@ -637,11 +646,11 @@ func TestIngest_PutFailure(t *testing.T) {
 		state := setupTest(failKey)
 		stateCtx := Context{Context: ctx, State: state}
 
-		input := []yodlee.DataExtractsProviderAccount{
+		input := []*yodlee.DataExtractsProviderAccount{
 			{
-				Id:          90,
+				ID:          90,
 				LastUpdated: "2025-06-12",
-				RequestId:   "REQUEST",
+				RequestID:   "REQUEST",
 			},
 		}
 		result := IngestCnctRefreshes(stateCtx, "p1", input)
@@ -650,7 +659,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsProviderAccountRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsProviderAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.CnctRefreshTopic}, Data: input[0]},
+					Input: OpsProviderAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.CnctRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -662,10 +671,10 @@ func TestIngest_PutFailure(t *testing.T) {
 		state := setupTest(failKey)
 		stateCtx := Context{Context: ctx, State: state}
 
-		input := []yodlee.DataExtractsAccount{
+		input := []*yodlee.DataExtractsAccount{
 			{
-				ProviderAccountId: 90,
-				Id:                900,
+				ProviderAccountID: 90,
+				ID:                900,
 				LastUpdated:       "2025-06-12",
 				AccountName:       "Checking Data",
 			},
@@ -677,7 +686,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsAccountRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.AcctRefreshTopic}, Data: input[0]},
+					Input: OpsAccountRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.AcctRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -689,10 +698,10 @@ func TestIngest_PutFailure(t *testing.T) {
 		state := setupTest(failKey)
 		stateCtx := Context{Context: ctx, State: state}
 
-		input := []yodlee.DataExtractsHolding{
+		input := []*yodlee.DataExtractsHolding{
 			{
-				AccountId:   900,
-				Id:          9000,
+				AccountID:   900,
+				ID:          9000,
 				LastUpdated: "2025-06-12",
 				HoldingType: "Security",
 			},
@@ -704,7 +713,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsHoldingRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsHoldingRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.HoldRefreshTopic}, Data: input[0]},
+					Input: OpsHoldingRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.HoldRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -716,10 +725,10 @@ func TestIngest_PutFailure(t *testing.T) {
 		state := setupTest(failKey)
 		stateCtx := Context{Context: ctx, State: state}
 
-		input := []yodlee.DataExtractsTransaction{
+		input := []*yodlee.DataExtractsTransaction{
 			{
-				AccountId:   900,
-				Id:          9000,
+				AccountID:   900,
+				ID:          9000,
 				Date:        "2025-06-11T07:06:18Z",
 				CheckNumber: "123",
 			},
@@ -731,7 +740,7 @@ func TestIngest_PutFailure(t *testing.T) {
 			PutResults: []PutResult[OpsTransactionRefresh]{
 				{
 					Key:   failKey,
-					Input: OpsTransactionRefresh{OpsFiMessage: OpsFiMessage{ProfileId: "p1", OriginTopic: infra.TxnRefreshTopic}, Data: input[0]},
+					Input: OpsTransactionRefresh{OpsFiMessage: OpsFiMessage{ProfileID: "p1", OriginTopic: infra.TxnRefreshTopic}, Data: input[0]},
 				},
 			},
 		}
@@ -757,10 +766,10 @@ func TestIngest_RefreshDeleteFailure(t *testing.T) {
 			},
 		})
 
-		result := IngestCnctRefreshes(stateCtx, "p1", []yodlee.DataExtractsProviderAccount{
+		result := IngestCnctRefreshes(stateCtx, "p1", []*yodlee.DataExtractsProviderAccount{
 			{
-				IsDeleted: true,
-				Id:        10, // contains account 100 and holding 1000 in seeded data.
+				IsDeleted: new(true),
+				ID:        10, // contains account 100 and holding 1000 in seeded data.
 			},
 		})
 
@@ -784,11 +793,11 @@ func TestIngest_RefreshDeleteFailure(t *testing.T) {
 			},
 		})
 
-		result := IngestAcctsRefreshes(stateCtx, "p1", []yodlee.DataExtractsAccount{
+		result := IngestAcctsRefreshes(stateCtx, "p1", []*yodlee.DataExtractsAccount{
 			{
-				IsDeleted:         true,
-				ProviderAccountId: 10,
-				Id:                100,
+				IsDeleted:         new(true),
+				ProviderAccountID: 10,
+				ID:                100,
 			},
 		})
 

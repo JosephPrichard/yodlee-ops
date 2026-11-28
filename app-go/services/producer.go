@@ -62,10 +62,10 @@ func ProducePutResults[Wrap YodleeWrapper[Inner], Inner YodleeInput](
 	topic infra.Topic,
 	key string,
 	putResults []PutResult[Wrap],
-	mapInputs func([]Inner) any,
+	mapInputs func([]*Inner) any,
 ) {
 	var successUploads []Wrap
-	var errInputs []Inner
+	var errInputs []*Inner
 
 	for _, putErr := range putResults {
 		if putErr.Err == nil {
