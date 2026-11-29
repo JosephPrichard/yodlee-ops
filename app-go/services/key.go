@@ -8,6 +8,9 @@ import (
 	"yodleeops/infra"
 )
 
+// PartyTypeCd For the purposes of this app, it is safe to assume this is always 1 (for now). Other type codes may be added later.
+const PartyTypeCd = "1"
+
 type CnctKey struct {
 	ProfileId string
 	CnctID    int64
@@ -15,7 +18,7 @@ type CnctKey struct {
 }
 
 func (k CnctKey) String() string {
-	return fmt.Sprintf("%s/1/%d/%s", k.ProfileId, k.CnctID, k.UpdtTs)
+	return fmt.Sprintf("%s/%s/%d/%s", k.ProfileId, PartyTypeCd, k.CnctID, k.UpdtTs)
 }
 
 type CnctPrefix struct {
@@ -24,7 +27,7 @@ type CnctPrefix struct {
 }
 
 func (k CnctPrefix) String() string {
-	return fmt.Sprintf("%s/1/%d", k.ProfileId, k.CnctID)
+	return fmt.Sprintf("%s/%s/%d", k.ProfileId, PartyTypeCd, k.CnctID)
 }
 
 type AcctKey struct {
@@ -35,7 +38,7 @@ type AcctKey struct {
 }
 
 func (k AcctKey) String() string {
-	return fmt.Sprintf("%s/1/%d/%d/%s", k.ProfileId, k.CnctID, k.AcctID, k.UpdtTs)
+	return fmt.Sprintf("%s/%s/%d/%d/%s", k.ProfileId, PartyTypeCd, k.CnctID, k.AcctID, k.UpdtTs)
 }
 
 func ParseAcctKey(acctKeyStr string) (AcctKey, error) {
@@ -43,6 +46,8 @@ func ParseAcctKey(acctKeyStr string) (AcctKey, error) {
 	if len(tokens) != 5 {
 		return AcctKey{}, fmt.Errorf("invalid AcctKey %s: expected 5 tokens, got %d", acctKeyStr, len(tokens))
 	}
+
+	profileId := tokens[0]
 
 	cnctIdStr := tokens[2]
 	cnctId, err := strconv.ParseInt(cnctIdStr, 10, 64)
@@ -56,12 +61,9 @@ func ParseAcctKey(acctKeyStr string) (AcctKey, error) {
 		return AcctKey{}, fmt.Errorf("invalid AcctKey %s: invalid acctId %s: %w", acctKeyStr, acctIdStr, err)
 	}
 
-	return AcctKey{
-		ProfileId: tokens[0],
-		CnctID:    cnctId,
-		AcctID:    acctId,
-		UpdtTs:    tokens[4],
-	}, nil
+	updtTs := tokens[4]
+
+	return AcctKey{ProfileId: profileId, CnctID: cnctId, AcctID: acctId, UpdtTs: updtTs}, nil
 }
 
 // AcctMemberPrefix is a prefix Key to delete txns or holdings.
@@ -71,7 +73,7 @@ type AcctMemberPrefix struct {
 }
 
 func (k AcctMemberPrefix) String() string {
-	return fmt.Sprintf("%s/1/%d", k.ProfileId, k.AcctID)
+	return fmt.Sprintf("%s/%s/%d", k.ProfileId, PartyTypeCd, k.AcctID)
 }
 
 type AcctPrefix struct {
@@ -81,7 +83,7 @@ type AcctPrefix struct {
 }
 
 func (k AcctPrefix) String() string {
-	return fmt.Sprintf("%s/1/%d/%d", k.ProfileId, k.CnctID, k.AcctID)
+	return fmt.Sprintf("%s/%s/%d/%d", k.ProfileId, PartyTypeCd, k.CnctID, k.AcctID)
 }
 
 type TxnKey struct {
@@ -92,7 +94,7 @@ type TxnKey struct {
 }
 
 func (k TxnKey) String() string {
-	return fmt.Sprintf("%s/1/%d/%d/%s", k.ProfileId, k.AcctID, k.TxnID, k.TxnDt)
+	return fmt.Sprintf("%s/%s/%d/%d/%s", k.ProfileId, PartyTypeCd, k.AcctID, k.TxnID, k.TxnDt)
 }
 
 type HoldKey struct {
@@ -103,7 +105,7 @@ type HoldKey struct {
 }
 
 func (k HoldKey) String() string {
-	return fmt.Sprintf("%s/1/%d/%d/%s", k.ProfileId, k.AcctID, k.HoldID, k.UpdtTs)
+	return fmt.Sprintf("%s/%s/%d/%d/%s", k.ProfileId, PartyTypeCd, k.AcctID, k.HoldID, k.UpdtTs)
 }
 
 // AcctChildPrefix is a prefix Key for either a txn or a holding.
@@ -114,7 +116,7 @@ type AcctChildPrefix struct {
 }
 
 func (k AcctChildPrefix) String() string {
-	return fmt.Sprintf("%s/1/%d/%d", k.ProfileId, k.AcctID, k.ChildID)
+	return fmt.Sprintf("%s/%s/%d/%d", k.ProfileId, PartyTypeCd, k.AcctID, k.ChildID)
 }
 
 type OpsFiMetadata struct {

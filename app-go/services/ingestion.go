@@ -536,15 +536,12 @@ func DeletePrefixes(ctx Context, prefixes map[Prefix]bool) []DeleteResult {
 	if len(prefixes) == 0 {
 		return nil
 	}
-
 	slog.InfoContext(ctx, "deleting objects by prefixes", "prefixes", prefixes)
 
 	deletes := newDeletesGroup(ctx)
-
 	for prefix := range prefixes {
 		deletes.DeleteList(prefix.Bucket, ListObjectsByPrefix(ctx, prefix.Bucket, prefix.Value))
 	}
-
 	return deletes.Wait()
 }
 
