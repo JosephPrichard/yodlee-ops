@@ -125,7 +125,7 @@ func consumerLoop(ctx context.Context, kafkaBrokers []string, config *sarama.Con
 		}
 		// stop consumer loop when context is canceled.
 		if ctx.Err() != nil {
-			slog.Info("finished consumer loop", "consumer", fmt.Sprintf("%+v", consumer))
+			slog.Info("finished consumer loop", "consumer", fmt.Sprintf("%+v", consumer), "error", ctx.Err())
 			return
 		}
 	}

@@ -3,7 +3,7 @@ package svc
 import (
 	"encoding/json"
 	"testing"
-	"yodleeops/infra/fakes"
+	"yodleeops/testutil/fakes"
 
 	"github.com/IBM/sarama"
 	"github.com/stretchr/testify/require"

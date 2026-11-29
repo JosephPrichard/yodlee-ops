@@ -10,9 +10,9 @@ import (
 	"net/url"
 	"testing"
 	"time"
+	"yodleeops/testutil/fakes"
 
 	"yodleeops/infra"
-	"yodleeops/infra/fakes"
 	openapi "yodleeops/openapi/sources"
 	"yodleeops/testutil"
 
@@ -75,17 +75,17 @@ var opsGenericsCmpOpts = []cmp.Option{
 
 func TestHandleListFiMessages(t *testing.T) {
 	s3Client := testutil.NewVirtualS3Client(t)
-
-	goodState := &State{S3Client: s3Client}
-	goodState.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
-
-	badState := &State{S3Client: s3Client}
-	fakes.SetBadS3Client(&badState.S3Client, fakes.BadS3Config{
+	badS3Client := fakes.NewBadS3Client(s3Client, fakes.BadS3Config{
 		FailListPrefix: map[infra.Bucket]string{
 			s3Client.AcctBucket: "p1/1/10",
 			s3Client.CnctBucket: "p1",
 		},
 	})
+
+	goodState := &State{S3Client: s3Client}
+	goodState.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
+
+	badState := &State{S3Client: badS3Client}
 
 	for _, test := range []struct {
 		state          *State
@@ -272,12 +272,12 @@ func TestHandleGetFiObject(t *testing.T) {
 	testBody := `{"profileId": "p1", "timestamp": "2025-06-12T00:15:00Z", "originTopic": "txn-responses", "data": {"key": "value" }}`
 
 	s3Client := testutil.NewVirtualS3Client(t)
-
-	goodState := &State{S3Client: s3Client}
-	badState := &State{S3Client: s3Client}
-	fakes.SetBadS3Client(&badState.S3Client, fakes.BadS3Config{
+	badS3Client := fakes.NewBadS3Client(s3Client, fakes.BadS3Config{
 		FailGetKey: testKey,
 	})
+
+	goodState := &State{S3Client: s3Client}
+	badState := &State{S3Client: badS3Client}
 
 	_, err := s3Client.PutObject(t.Context(), &s3.PutObjectInput{
 		Bucket: s3Client.TxnBucket.StringPtr(),

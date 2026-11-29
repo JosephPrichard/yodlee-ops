@@ -72,16 +72,17 @@ type ListFiMetadataResult struct {
 	Cursor        []string        `json:"cursor"`
 }
 
-func ListFiMetadataByProfileIDs(appCtx Context, bucket infra.Bucket, queries []ListFiMetadataQuery) (ListFiMetadataResult, error) {
+func ListFiMetadataByProfileIDs(ctx Context, bucket infra.Bucket, queries []ListFiMetadataQuery) (ListFiMetadataResult, error) {
 	var lock sync.Mutex
 
 	nestedOpsFiMetadata := make([][]OpsFiMetadata, len(queries))
 	cursors := make(map[string]string, len(queries))
 
-	eg, egCtx := errgroup.WithContext(appCtx)
+	eg, egCtx := errgroup.WithContext(ctx)
 	for i, pair := range queries {
 		eg.Go(func() error {
-			opsFiMetadata, nextCursor, err := ListFiMetadataByPrefix(Context{Context: egCtx, State: appCtx.State}, bucket, pair.ProfileID, pair.ContinuationToken)
+			ctx := ctx.With(egCtx)
+			opsFiMetadata, nextCursor, err := ListFiMetadataByPrefix(ctx, bucket, pair.ProfileID, pair.ContinuationToken)
 			if err != nil {
 				return fmt.Errorf("list metadata job index=%d: %w", i, err)
 			}
@@ -101,7 +102,7 @@ func ListFiMetadataByProfileIDs(appCtx Context, bucket infra.Bucket, queries []L
 	opsFiMetadata := FlattenNestedOpsFiMetadata(nestedOpsFiMetadata)
 	cursor := MakeReturnCursor(cursors, queries)
 
-	slog.InfoContext(appCtx, "retrieved metadata records", "bucket", bucket, "queries", queries, "opsFiMetadata", opsFiMetadata, "cursor", cursor)
+	slog.InfoContext(ctx, "retrieved metadata records", "bucket", bucket, "queries", queries, "opsFiMetadata", opsFiMetadata, "cursor", cursor)
 
 	return ListFiMetadataResult{OpsFiMetadata: opsFiMetadata, Cursor: cursor}, nil
 }

@@ -34,3 +34,7 @@ type Context struct {
 	context.Context
 	*State
 }
+
+func (c Context) With(ctx context.Context) Context {
+	return Context{Context: ctx, State: c.State}
+}

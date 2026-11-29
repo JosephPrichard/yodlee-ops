@@ -21,9 +21,12 @@ type BadS3Config struct {
 	FailDeleteKeys map[string]bool
 }
 
-func SetBadS3Client(s3Client *infra.S3Client, cfg BadS3Config) {
-	goodS3Client := s3Client.S3API
-	s3Client.S3API = &BadS3{S3API: goodS3Client, BadS3Config: cfg}
+func NewBadS3Client(s3Client infra.S3Client, badS3Config BadS3Config) infra.S3Client {
+	return infra.S3Client{
+		S3API:         &BadS3{S3API: s3Client.S3API, BadS3Config: badS3Config},
+		PaginationLen: s3Client.PaginationLen,
+		BucketsConfig: s3Client.BucketsConfig,
+	}
 }
 
 func (s *BadS3) PutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.Options)) (*s3.PutObjectOutput, error) {

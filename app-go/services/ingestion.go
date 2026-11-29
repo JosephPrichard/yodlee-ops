@@ -363,7 +363,7 @@ func (wg *ListAcctsGroup) InterceptListedPrefixes(listIDsChan chan ListResult) c
 			for _, acctObjectID := range listResult.Keys {
 				acctKey, err := ParseAcctKey(acctObjectID)
 				if err != nil {
-					slog.ErrorContext(wg.context, "failed to parse acct Key from s3 object key", "acctKeyStr", acctObjectID, "err", err)
+					slog.ErrorContext(wg.context, "failed to parse acct key from s3 object key", "acctKeyStr", acctObjectID, "err", err)
 					continue
 				}
 				acctPrefixStr := AcctMemberPrefix{ProfileId: acctKey.ProfileId, AcctID: acctKey.AcctID}.String()

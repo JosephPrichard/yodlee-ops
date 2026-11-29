@@ -8,9 +8,8 @@ import (
 	"time"
 	"yodleeops/external/yodlee"
 	"yodleeops/infra"
-
-	"yodleeops/infra/fakes"
 	"yodleeops/testutil"
+	"yodleeops/testutil/fakes"
 
 	"github.com/IBM/sarama"
 	saramaMocks "github.com/IBM/sarama/mocks"
@@ -20,14 +19,14 @@ import (
 )
 
 type consumersTestContext struct {
-	state        *State
 	kafkaTest    *testutil.KafkaTest
+	s3Client     infra.S3Client
 	mockProducer *saramaMocks.AsyncProducer
 }
 
-func (s *consumersTestContext) Close() {
-	s.state.Close()
-	s.kafkaTest.Close()
+func (c *consumersTestContext) Close() {
+	c.mockProducer.Close()
+	c.kafkaTest.Close()
 }
 
 var (
@@ -42,20 +41,23 @@ func setupConsumersTest(t *testing.T) consumersTestContext {
 	mockProducer := saramaMocks.NewAsyncProducer(t, testutil.TestSaramaConfig) // Mock Kafka Producer
 	s3Client := testutil.NewVirtualS3Client(t)                                 // Virtualized S3
 
+	return consumersTestContext{kafkaTest: kafkaTest, s3Client: s3Client, mockProducer: mockProducer}
+}
+
+func (c *consumersTestContext) TestState(opts ...func(*State)) *State {
 	state := &State{
-		S3Client:             s3Client,
+		S3Client:             c.s3Client,
 		FiMessageBroadcaster: &FiMessageBroadcaster{},
 		KafkaConfig:          testutil.TestKafkaConfig,
-		Producer:             mockProducer,
+		Producer:             c.mockProducer,
 		GetTime: func() time.Time {
 			return StaticTimestamp
 		},
 	}
-	StartConsumers(t.Context(), testutil.KafkaContBrokers, testutil.TestSaramaConfig, testutil.TestKafkaConfig, state)
-
-	kafkaTest.WaitConsumers(testutil.TestKafkaConfig.Groups())
-
-	return consumersTestContext{state: state, kafkaTest: kafkaTest, mockProducer: mockProducer}
+	for _, opt := range opts {
+		opt(state)
+	}
+	return state
 }
 
 // asJson returns the map representation of any data structure (convenience)
@@ -126,8 +128,6 @@ var (
 		CheckNumber: "1299",
 	}
 )
-
-var kafkaConfig = testutil.TestKafkaConfig
 
 var wantBroadcastMsgs = []any{
 	map[string]any{
@@ -270,7 +270,10 @@ func TestConsumers(t *testing.T) {
 	c := setupConsumersTest(t)
 	defer c.Close()
 
-	state := c.state
+	ctx := t.Context()
+
+	StartConsumers(ctx, testutil.KafkaContBrokers, testutil.TestSaramaConfig, testutil.TestKafkaConfig, c.TestState())
+	c.kafkaTest.WaitConsumers(testutil.TestKafkaConfig.Groups())
 
 	key := "p1" // all messages for same profileID.
 
@@ -317,12 +320,12 @@ func TestConsumers(t *testing.T) {
 			value: []DeleteRetry{
 				{
 					Kind:   ListKind,
-					Bucket: state.S3Client.TxnBucket,
+					Bucket: infra.LocalTxnBucket,
 					Prefix: "p1/1/100/3000",
 				},
 				{
 					Kind:   DeleteKind,
-					Bucket: state.S3Client.CnctBucket,
+					Bucket: infra.LocalCnctBucket,
 					Keys:   []string{"p1/1/30/2025-06-15"},
 				},
 			},
@@ -352,7 +355,7 @@ func TestConsumers(t *testing.T) {
 	sortByOriginTopic(broadcastMessages)
 	testutil.Equal(t, wantBroadcastMsgs, broadcastMessages, cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp"))
 
-	assert.ElementsMatch(t, wantIngestedKeys(state.S3Client), testutil.GetAllKeys(t, state.S3Client))
+	assert.ElementsMatch(t, wantIngestedKeys(c.s3Client), testutil.GetAllKeys(t, c.s3Client))
 }
 
 var (
@@ -368,21 +371,19 @@ var (
 )
 
 var WantPutRetryMessages = []any{
-	asJson(ProviderAccountResponseSlice),
-	asJson(AccountResponseSlice),
-	asJson(HoldingResponseSlice),
-	asJson(TransactionResponseSlice),
 	asJson(ProviderAccountRefreshSlice),
 	asJson(AccountRefreshSlice),
 	asJson(HoldingRefreshSlice),
 	asJson(TransactionRefreshSlice),
+	asJson(ProviderAccountResponseSlice),
+	asJson(AccountResponseSlice),
+	asJson(HoldingResponseSlice),
+	asJson(TransactionResponseSlice),
 }
 
 func TestConsumers_S3Errors(t *testing.T) {
 	c := setupConsumersTest(t)
 	defer c.Close()
-
-	state := c.state
 
 	key := "p1" // all messages for same profileID.
 
@@ -435,27 +436,36 @@ func TestConsumers_S3Errors(t *testing.T) {
 		},
 	}
 
-	for _, test := range tests {
-		fakes.SetBadS3Client(&state.S3Client, fakes.BadS3Config{
-			FailPutKey: test.failPutKey,
-		})
+	for i, test := range tests {
+		t.Run(test.topic, func(t *testing.T) {
+			ctx := t.Context()
 
-		// expect one message to be produced per `PutResult`
-		c.mockProducer.ExpectInputAndSucceed()
+			state := c.TestState(func(state *State) {
+				state.S3Client = fakes.NewBadS3Client(state.S3Client, fakes.BadS3Config{
+					FailPutKey: test.failPutKey,
+				})
+			})
 
-		// produce a message to be consumed by SUT
-		v, err := json.Marshal(test.value)
-		require.NoError(t, err)
-		err = c.kafkaTest.TestProducer.SendMessages([]*sarama.ProducerMessage{
-			{
-				Topic: test.topic,
-				Key:   sarama.ByteEncoder(key),
-				Value: sarama.ByteEncoder(v),
-			},
+			StartConsumers(ctx, testutil.KafkaContBrokers, testutil.TestSaramaConfig, testutil.TestKafkaConfig, state)
+			c.kafkaTest.WaitConsumers(testutil.TestKafkaConfig.Groups())
+
+			// expect one message to be produced per `PutResult`
+			c.mockProducer.ExpectInputAndSucceed()
+
+			// produce a message to be consumed by SUT
+			v, err := json.Marshal(test.value)
+			require.NoError(t, err)
+			err = c.kafkaTest.TestProducer.SendMessages([]*sarama.ProducerMessage{
+				{
+					Topic: test.topic,
+					Key:   sarama.ByteEncoder(key),
+					Value: sarama.ByteEncoder(v),
+				},
+			})
+			require.NoError(t, err)
+
+			messages := testutil.GetKafkaMockMessages(t, c.mockProducer, 1)
+			assert.ElementsMatch(t, []any{WantPutRetryMessages[i]}, messages)
 		})
-		require.NoError(t, err)
 	}
-
-	messages := testutil.GetKafkaMockMessages(t, c.mockProducer, len(WantPutRetryMessages))
-	assert.ElementsMatch(t, WantPutRetryMessages, messages)
 }

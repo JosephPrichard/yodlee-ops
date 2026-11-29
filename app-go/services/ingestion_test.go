@@ -6,8 +6,8 @@ import (
 	"time"
 	"yodleeops/external/yodlee"
 	"yodleeops/infra"
+	"yodleeops/testutil/fakes"
 
-	"yodleeops/infra/fakes"
 	"yodleeops/testutil"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -20,11 +20,15 @@ import (
 var fiMessageOpts = []cmp.Option{cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp")}
 
 // setupIngestionTest sets up a modular (INTEGRATION) test for S3 INSERTION logic
-func setupIngestionTest(t *testing.T) *State {
+func setupIngestionTest(t *testing.T, opts ...func(*State)) *State {
 	s3Client := testutil.NewVirtualS3Client(t) // Virtualized S3
 
 	state := &State{S3Client: s3Client, KafkaConfig: testutil.TestKafkaConfig, GetTime: time.Now}
 	state.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
+
+	for _, opt := range opts {
+		opt(state)
+	}
 
 	return state
 }
@@ -531,9 +535,10 @@ func TestIngest_PutFailure(t *testing.T) {
 	ctx := context.WithValue(t.Context(), "trace", t.Name())
 
 	setupTest := func(failKey string) *State {
-		state := setupIngestionTest(t)
-		fakes.SetBadS3Client(&state.S3Client, fakes.BadS3Config{
-			FailPutKey: failKey,
+		state := setupIngestionTest(t, func(state *State) {
+			state.S3Client = fakes.NewBadS3Client(state.S3Client, fakes.BadS3Config{
+				FailPutKey: failKey,
+			})
 		})
 		return state
 	}
@@ -754,17 +759,17 @@ func TestIngest_RefreshDeleteFailure(t *testing.T) {
 	ctx := context.WithValue(t.Context(), "trace", t.Name())
 
 	t.Run("CnctRefresh", func(t *testing.T) {
-		state := setupIngestionTest(t)
-		stateCtx := Context{Context: ctx, State: state}
-
-		fakes.SetBadS3Client(&state.S3Client, fakes.BadS3Config{
-			FailListPrefix: map[infra.Bucket]string{
-				infra.LocalTxnBucket: "p1/1/100", // fail to list txn by prefix
-			},
-			FailDeleteKeys: map[string]bool{
-				"p1/1/100/1000/2025-06-12": true, // fail to delete a holding
-			},
+		state := setupIngestionTest(t, func(state *State) {
+			state.S3Client = fakes.NewBadS3Client(state.S3Client, fakes.BadS3Config{
+				FailListPrefix: map[infra.Bucket]string{
+					infra.LocalTxnBucket: "p1/1/100", // fail to list txn by prefix
+				},
+				FailDeleteKeys: map[string]bool{
+					"p1/1/100/1000/2025-06-12": true, // fail to delete a holding
+				},
+			})
 		})
+		stateCtx := Context{Context: ctx, State: state}
 
 		result := IngestCnctRefreshes(stateCtx, "p1", []*yodlee.DataExtractsProviderAccount{
 			{
@@ -781,17 +786,17 @@ func TestIngest_RefreshDeleteFailure(t *testing.T) {
 	})
 
 	t.Run("AcctRefresh", func(t *testing.T) {
-		state := setupIngestionTest(t)
-		stateCtx := Context{Context: ctx, State: state}
-
-		fakes.SetBadS3Client(&state.S3Client, fakes.BadS3Config{
-			FailListPrefix: map[infra.Bucket]string{
-				infra.LocalTxnBucket: "p1/1/100", // fail to list txn by prefix
-			},
-			FailDeleteKeys: map[string]bool{
-				"p1/1/10/100/2025-06-12": true, // fail to delete an acct
-			},
+		state := setupIngestionTest(t, func(state *State) {
+			state.S3Client = fakes.NewBadS3Client(state.S3Client, fakes.BadS3Config{
+				FailListPrefix: map[infra.Bucket]string{
+					infra.LocalTxnBucket: "p1/1/100", // fail to list txn by prefix
+				},
+				FailDeleteKeys: map[string]bool{
+					"p1/1/10/100/2025-06-12": true, // fail to delete an acct
+				},
+			})
 		})
+		stateCtx := Context{Context: ctx, State: state}
 
 		result := IngestAcctsRefreshes(stateCtx, "p1", []*yodlee.DataExtractsAccount{
 			{
