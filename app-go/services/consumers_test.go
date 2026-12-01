@@ -1,6 +1,7 @@
 package svc
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -438,7 +439,8 @@ func TestConsumers_S3Errors(t *testing.T) {
 
 	for i, test := range tests {
 		t.Run(test.topic, func(t *testing.T) {
-			ctx := t.Context()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel() // cancels the active consumer as soon as the test is completed
 
 			state := c.TestState(func(state *State) {
 				state.S3Client = fakes.NewBadS3Client(state.S3Client, fakes.BadS3Config{
