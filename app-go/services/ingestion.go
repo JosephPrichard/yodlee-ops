@@ -232,11 +232,10 @@ func IngestTxnRefreshes(ctx Context, profileId string, txns []*yodlee.DataExtrac
 			continue
 		}
 
+		key := TxnKey{ProfileId: profileId, AcctID: txn.AccountID, TxnID: txn.ID, TxnDt: txn.Date}
 		if txn.IsDeleted != nil && *txn.IsDeleted {
-			prefix := AcctChildPrefix{ProfileId: profileId, AcctID: txn.AccountID, ChildID: txn.ID}
-			txnPrefixes[Prefix{Value: prefix.String(), Bucket: ctx.S3Client.TxnBucket}] = true
+			txnPrefixes[Prefix{Value: key.PrefixString(), Bucket: ctx.S3Client.TxnBucket}] = true
 		} else {
-			key := TxnKey{ProfileId: profileId, AcctID: txn.AccountID, TxnID: txn.ID, TxnDt: txn.Date}
 			txn := OpsTransactionRefresh{
 				Data:         txn,
 				OpsFiMessage: OpsFiMessage{ProfileID: profileId, Timestamp: ctx.GetTime(), OriginTopic: ctx.KafkaConfig.TxnRefreshTopic.Name},
@@ -366,7 +365,7 @@ func (wg *ListAcctsGroup) InterceptListedPrefixes(listIDsChan chan ListResult) c
 					slog.ErrorContext(wg.context, "failed to parse acct key from s3 object key", "acctKeyStr", acctObjectID, "err", err)
 					continue
 				}
-				acctPrefixStr := AcctMemberPrefix{ProfileId: acctKey.ProfileId, AcctID: acctKey.AcctID}.String()
+				acctPrefixStr := acctKey.MemberPrefixString()
 
 				wg.lock.Lock()
 				wg.table[acctPrefixStr] = true
@@ -451,15 +450,15 @@ func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 
 	cnctPrefixes := make(map[string]bool)
 	for _, key := range keys {
-		prefix := CnctPrefix{ProfileId: key.ProfileId, CnctID: key.CnctID}
-		cnctPrefixes[prefix.String()] = true
+		cnctPrefixes[key.PrefixString()] = true
 	}
 	slog.InfoContext(ctx, "deleting cncts", "cnctPrefixes", cnctPrefixes)
 
 	deletes := newDeletesGroup(ctx)
 
 	for cnctPrefix := range cnctPrefixes {
-		deletes.DeleteList(ctx.S3Client.CnctBucket, ListObjectsByPrefix(ctx, ctx.S3Client.CnctBucket, cnctPrefix))
+		listIDsChan := ListObjectsByPrefix(ctx, ctx.S3Client.CnctBucket, cnctPrefix)
+		deletes.DeleteList(ctx.S3Client.CnctBucket, listIDsChan)
 	}
 
 	// in addition to deleting each cnct by prefix, we need to parse the acctID and create an acctPrefix to delete txns and holdings.
@@ -478,7 +477,8 @@ func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 			ctx.S3Client.HoldBucket,
 			ctx.S3Client.TxnBucket,
 		} {
-			deletes.DeleteList(bucket, ListObjectsByPrefix(ctx, bucket, acctPrefix))
+			listIDsChan := ListObjectsByPrefix(ctx, bucket, acctPrefix)
+			deletes.DeleteList(bucket, listIDsChan)
 		}
 	}
 
@@ -496,11 +496,8 @@ func DeleteAccts(ctx Context, keys []AcctKey) []DeleteResult {
 	acctPrefixes := make(map[string]bool)
 
 	for _, key := range keys {
-		memPrefix := AcctMemberPrefix{ProfileId: key.ProfileId, AcctID: key.AcctID}
-		prefix := AcctPrefix{ProfileId: key.ProfileId, CnctID: key.CnctID, AcctID: key.AcctID}
-
-		acctMembPrefixes[memPrefix.String()] = true
-		acctPrefixes[prefix.String()] = true
+		acctMembPrefixes[key.MemberPrefixString()] = true
+		acctPrefixes[key.PrefixString()] = true
 	}
 
 	slog.InfoContext(ctx, "deleting accts", "acctMembPrefixes", acctMembPrefixes, "acctPrefixes", acctPrefixes)

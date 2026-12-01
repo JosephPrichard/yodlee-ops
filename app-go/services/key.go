@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
-	"yodleeops/infra"
 )
 
 // PartyTypeCd For the purposes of this app, it is safe to assume this is always 1 (for now). Other type codes may be added later.
@@ -21,12 +19,7 @@ func (k CnctKey) String() string {
 	return fmt.Sprintf("%s/%s/%d/%s", k.ProfileId, PartyTypeCd, k.CnctID, k.UpdtTs)
 }
 
-type CnctPrefix struct {
-	ProfileId string
-	CnctID    int64
-}
-
-func (k CnctPrefix) String() string {
+func (k CnctKey) PrefixString() string {
 	return fmt.Sprintf("%s/%s/%d", k.ProfileId, PartyTypeCd, k.CnctID)
 }
 
@@ -39,6 +32,14 @@ type AcctKey struct {
 
 func (k AcctKey) String() string {
 	return fmt.Sprintf("%s/%s/%d/%d/%s", k.ProfileId, PartyTypeCd, k.CnctID, k.AcctID, k.UpdtTs)
+}
+
+func (k AcctKey) PrefixString() string {
+	return fmt.Sprintf("%s/%s/%d/%d", k.ProfileId, PartyTypeCd, k.CnctID, k.AcctID)
+}
+
+func (k AcctKey) MemberPrefixString() string {
+	return fmt.Sprintf("%s/%s/%d", k.ProfileId, PartyTypeCd, k.AcctID)
 }
 
 func ParseAcctKey(acctKeyStr string) (AcctKey, error) {
@@ -66,26 +67,6 @@ func ParseAcctKey(acctKeyStr string) (AcctKey, error) {
 	return AcctKey{ProfileId: profileId, CnctID: cnctId, AcctID: acctId, UpdtTs: updtTs}, nil
 }
 
-// AcctMemberPrefix is a prefix Key to delete txns or holdings.
-type AcctMemberPrefix struct {
-	ProfileId string
-	AcctID    int64
-}
-
-func (k AcctMemberPrefix) String() string {
-	return fmt.Sprintf("%s/%s/%d", k.ProfileId, PartyTypeCd, k.AcctID)
-}
-
-type AcctPrefix struct {
-	ProfileId string
-	CnctID    int64
-	AcctID    int64
-}
-
-func (k AcctPrefix) String() string {
-	return fmt.Sprintf("%s/%s/%d/%d", k.ProfileId, PartyTypeCd, k.CnctID, k.AcctID)
-}
-
 type TxnKey struct {
 	ProfileId string
 	AcctID    int64
@@ -95,6 +76,10 @@ type TxnKey struct {
 
 func (k TxnKey) String() string {
 	return fmt.Sprintf("%s/%s/%d/%d/%s", k.ProfileId, PartyTypeCd, k.AcctID, k.TxnID, k.TxnDt)
+}
+
+func (k TxnKey) PrefixString() string {
+	return fmt.Sprintf("%s/%s/%d/%d", k.ProfileId, PartyTypeCd, k.AcctID, k.TxnID)
 }
 
 type HoldKey struct {
@@ -108,92 +93,6 @@ func (k HoldKey) String() string {
 	return fmt.Sprintf("%s/%s/%d/%d/%s", k.ProfileId, PartyTypeCd, k.AcctID, k.HoldID, k.UpdtTs)
 }
 
-// AcctChildPrefix is a prefix Key for either a txn or a holding.
-type AcctChildPrefix struct {
-	ProfileId string
-	AcctID    int64
-	ChildID   int64
-}
-
-func (k AcctChildPrefix) String() string {
-	return fmt.Sprintf("%s/%s/%d/%d", k.ProfileId, PartyTypeCd, k.AcctID, k.ChildID)
-}
-
-type OpsFiMetadata struct {
-	Key          string
-	LastModified time.Time
-	// parsed key data - any unused fields will be zeroed out.
-	ProfileID         string
-	ProviderAccountID string
-	PartyIDTypeCd     string
-	AccountID         string
-	ElementID         string
-	LastUpdated       time.Time
-}
-
-type ParseOpsFiMetadataError struct {
-	Key              string
-	Bucket           infra.Bucket
-	WantTokenCount   int
-	ActualTokenCount int
-}
-
-func (e ParseOpsFiMetadataError) Error() string {
-	return fmt.Sprintf("invalid key for bucket %s, %s: expected %d tokens, got %d", e.Bucket, e.Key, e.WantTokenCount, e.ActualTokenCount)
-}
-
-func TimeParseLax(dateString string) (time.Time, error) {
-	for _, layout := range []string{
-		time.RFC3339,
-		time.RFC3339Nano,
-		time.DateOnly,
-	} {
-		if t, err := time.Parse(layout, dateString); err == nil {
-			return t, nil
-		}
-	}
-	return time.Time{}, fmt.Errorf("parse time with any known layout: %s", dateString)
-}
-
-func (o *OpsFiMetadata) ParseOpsFiMetadata(buckets infra.BucketsConfig, bucket infra.Bucket, key string) error {
-	tokens := strings.Split(key, "/")
-
-	switch bucket {
-	case buckets.CnctBucket:
-		wantTokenCount := 4
-		if len(tokens) != wantTokenCount {
-			return ParseOpsFiMetadataError{Key: key, Bucket: bucket, WantTokenCount: wantTokenCount, ActualTokenCount: len(tokens)}
-		}
-		o.ProfileID = tokens[0]
-		o.ProviderAccountID = tokens[1]
-		o.PartyIDTypeCd = tokens[2]
-	case buckets.AcctBucket:
-		wantTokenCount := 5
-		if len(tokens) != wantTokenCount {
-			return ParseOpsFiMetadataError{Key: key, Bucket: bucket, WantTokenCount: wantTokenCount, ActualTokenCount: len(tokens)}
-		}
-		o.ProfileID = tokens[0]
-		o.ProviderAccountID = tokens[1]
-		o.PartyIDTypeCd = tokens[2]
-		o.AccountID = tokens[3]
-	case buckets.HoldBucket, buckets.TxnBucket:
-		wantTokenCount := 5
-		if len(tokens) != wantTokenCount {
-			return ParseOpsFiMetadataError{Key: key, Bucket: bucket, WantTokenCount: wantTokenCount, ActualTokenCount: len(tokens)}
-		}
-		o.ProfileID = tokens[0]
-		o.PartyIDTypeCd = tokens[1]
-		o.AccountID = tokens[2]
-		o.ElementID = tokens[3]
-	default:
-		return fmt.Errorf("invalid bucket %s", bucket)
-	}
-
-	lastUpdated, err := TimeParseLax(tokens[len(tokens)-1])
-	if err != nil {
-		return err
-	}
-	o.LastUpdated = lastUpdated
-
-	return nil
+func (k HoldKey) PrefixString() string {
+	return fmt.Sprintf("%s/%s/%d/%d", k.ProfileId, PartyTypeCd, k.AcctID, k.HoldID)
 }
