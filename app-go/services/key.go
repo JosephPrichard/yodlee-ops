@@ -38,7 +38,7 @@ func (k AcctKey) PrefixString() string {
 	return fmt.Sprintf("%s/%s/%d/%d", k.ProfileId, PartyTypeCd, k.CnctID, k.AcctID)
 }
 
-func (k AcctKey) MemberPrefixString() string {
+func (k AcctKey) ChildPrefixString() string {
 	return fmt.Sprintf("%s/%s/%d", k.ProfileId, PartyTypeCd, k.AcctID)
 }
 

@@ -342,46 +342,48 @@ func PutObjects[Input any](ctx Context, bucket infra.Bucket, inputObjects []PutI
 	}
 }
 
-type ListAcctsGroup struct {
-	internal sync.WaitGroup
-	context  Context
-	lock     sync.Mutex
-	table    map[string]bool
+type ListAcctsJob struct {
+	context Context
+	table   map[string]bool
+	done    chan struct{}
+	mapKey  func(string) (string, error)
 }
 
-func newListAcctsGroup(ctx Context) ListAcctsGroup {
-	return ListAcctsGroup{context: ctx, table: make(map[string]bool)}
+func newListAcctsJob(ctx Context, mapKey func(string) (string, error)) ListAcctsJob {
+	return ListAcctsJob{context: ctx, table: make(map[string]bool), done: make(chan struct{}, 1), mapKey: mapKey}
 }
 
-func (wg *ListAcctsGroup) InterceptListedPrefixes(listIDsChan chan ListResult) chan ListResult {
+func (job *ListAcctsJob) InterceptListedPrefixes(listIDsChan chan ListResult) chan ListResult {
 	pipeIDsChan := make(chan ListResult)
-	wg.internal.Go(func() {
-		defer close(pipeIDsChan) // nothing more to pipe once there is nothing more to receive.
 
+	done := func() {
+		close(pipeIDsChan) // nothing more to pipe once there is nothing more to receive.
+		job.done <- struct{}{}
+	}
+
+	go func() {
+		defer done()
 		for listResult := range listIDsChan {
-			for _, acctObjectID := range listResult.Keys {
-				acctKey, err := ParseAcctKey(acctObjectID)
+			for _, key := range listResult.Keys {
+				mappedKey, err := job.mapKey(key)
 				if err != nil {
-					slog.ErrorContext(wg.context, "failed to parse acct key from s3 object key", "acctKeyStr", acctObjectID, "err", err)
+					slog.ErrorContext(job.context, "failed to map listed key", "inputKey", key, "err", err)
 					continue
 				}
-				acctPrefixStr := acctKey.MemberPrefixString()
-
-				wg.lock.Lock()
-				wg.table[acctPrefixStr] = true
-				wg.lock.Unlock()
+				job.table[mappedKey] = true
 			}
 			// always pipeline regardless of the list acct is an error or not. (we handle errors later)
 			pipeIDsChan <- listResult
 		}
-	})
+	}()
+
 	return pipeIDsChan
 }
 
-func (wg *ListAcctsGroup) Wait() map[string]bool {
-	wg.internal.Wait()
-	slog.InfoContext(wg.context, "finished list accts wait group", "acctPrefixTable", wg.table)
-	return wg.table
+func (job *ListAcctsJob) Wait() map[string]bool {
+	<-job.done
+	slog.InfoContext(job.context, "finished list accts wait group", "acctPrefixTable", job.table)
+	return job.table
 }
 
 // DeletesGroup is a block of state to control the goroutines executing concurrent delete jobs
@@ -457,12 +459,12 @@ func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 	deletes := newDeletesGroup(ctx)
 
 	for cnctPrefix := range cnctPrefixes {
-		listIDsChan := ListObjectsByPrefix(ctx, ctx.S3Client.CnctBucket, cnctPrefix)
-		deletes.DeleteList(ctx.S3Client.CnctBucket, listIDsChan)
+		deleteIDsChan := ListObjectsByPrefix(ctx, ctx.S3Client.CnctBucket, cnctPrefix)
+		deletes.DeleteList(ctx.S3Client.CnctBucket, deleteIDsChan)
 	}
 
 	// in addition to deleting each cnct by prefix, we need to parse the acctID and create an acctPrefix to delete txns and holdings.
-	listAccts := newListAcctsGroup(ctx)
+	listAccts := newListAcctsJob(ctx, getAcctKeyPrefix)
 
 	for cnctPrefix := range cnctPrefixes {
 		listIDsChan := ListObjectsByPrefix(ctx, ctx.S3Client.AcctBucket, cnctPrefix)
@@ -477,12 +479,20 @@ func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 			ctx.S3Client.HoldBucket,
 			ctx.S3Client.TxnBucket,
 		} {
-			listIDsChan := ListObjectsByPrefix(ctx, bucket, acctPrefix)
-			deletes.DeleteList(bucket, listIDsChan)
+			deleteIDsChan := ListObjectsByPrefix(ctx, bucket, acctPrefix)
+			deletes.DeleteList(bucket, deleteIDsChan)
 		}
 	}
 
 	return deletes.Wait()
+}
+
+func getAcctKeyPrefix(key string) (string, error) {
+	acctKey, err := ParseAcctKey(key)
+	if err != nil {
+		return "", fmt.Errorf("parse acct key from s3 object key: %w", err)
+	}
+	return acctKey.ChildPrefixString(), nil
 }
 
 // DeleteAccts deletes all records with the following cnct keys from all parts s3.
@@ -496,7 +506,7 @@ func DeleteAccts(ctx Context, keys []AcctKey) []DeleteResult {
 	acctPrefixes := make(map[string]bool)
 
 	for _, key := range keys {
-		acctMembPrefixes[key.MemberPrefixString()] = true
+		acctMembPrefixes[key.ChildPrefixString()] = true
 		acctPrefixes[key.PrefixString()] = true
 	}
 
