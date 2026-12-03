@@ -268,7 +268,7 @@ func IngestDeleteRetries(ctx Context, deleteRetries []DeleteRetry) []DeleteResul
 			for _, key := range d.Keys {
 				objectIDs = append(objectIDs, key)
 			}
-			deletes.deleteIDs(d.Bucket, objectIDs)
+			deletes.DeleteIDs(d.Bucket, objectIDs)
 		}
 	}
 
@@ -276,7 +276,7 @@ func IngestDeleteRetries(ctx Context, deleteRetries []DeleteRetry) []DeleteResul
 	slog.InfoContext(ctx, "deleting prefixes for delete retries", "prefixes", fmt.Sprintf("%+v", prefixes))
 
 	for prefix := range prefixes {
-		deletes.DeleteList(prefix.Bucket, ListObjectsByPrefix(ctx, prefix.Bucket, prefix.Value))
+		deletes.DeletePagedIDs(prefix.Bucket, ListObjectsByPrefix(ctx, prefix.Bucket, prefix.Value))
 	}
 
 	return deletes.Wait()
@@ -343,18 +343,18 @@ func PutObjects[Input any](ctx Context, bucket infra.Bucket, inputObjects []PutI
 }
 
 type ListPrefixesGroup struct {
-	wg          sync.WaitGroup
-	context     Context
-	lock        sync.Mutex
-	prefixTable map[string]bool
-	mapKey      func(string) (string, error)
+	wg        sync.WaitGroup
+	context   Context
+	lock      sync.Mutex
+	prefixMap map[string]bool
+	mapKey    func(string) (string, error)
 }
 
-func newListAcctsGroup(ctx Context, mapKey func(string) (string, error)) ListPrefixesGroup {
-	return ListPrefixesGroup{context: ctx, prefixTable: make(map[string]bool), mapKey: mapKey}
+func newListPrefixesGroup(ctx Context, mapKey func(string) (string, error)) ListPrefixesGroup {
+	return ListPrefixesGroup{context: ctx, prefixMap: make(map[string]bool), mapKey: mapKey}
 }
 
-func (group *ListPrefixesGroup) InterceptListedPrefixes(listIDsChan chan ListResult) chan ListResult {
+func (group *ListPrefixesGroup) CollectListedPrefixes(listIDsChan chan ListResult) chan ListResult {
 	pipeIDsChan := make(chan ListResult)
 	group.wg.Go(func() {
 		defer close(pipeIDsChan) // nothing more to pipe once there is nothing more to receive.
@@ -368,7 +368,7 @@ func (group *ListPrefixesGroup) InterceptListedPrefixes(listIDsChan chan ListRes
 				}
 
 				group.lock.Lock()
-				group.prefixTable[mappedKey] = true
+				group.prefixMap[mappedKey] = true
 				group.lock.Unlock()
 			}
 			// always pipeline regardless of the list acct is an error or not. (we handle errors later)
@@ -380,8 +380,8 @@ func (group *ListPrefixesGroup) InterceptListedPrefixes(listIDsChan chan ListRes
 
 func (group *ListPrefixesGroup) Wait() map[string]bool {
 	group.wg.Wait()
-	slog.InfoContext(group.context, "finished list accts wait group", "prefixTable", group.prefixTable)
-	return group.prefixTable
+	slog.InfoContext(group.context, "finished list prefixes jobs", "prefixTable", group.prefixMap)
+	return group.prefixMap
 }
 
 // DeletesGroup is a block of state to control the goroutines executing concurrent delete jobs
@@ -406,13 +406,12 @@ func (group *DeletesGroup) AddResult(deleteResult DeleteResult) {
 	group.lock.Unlock()
 }
 
-func (group *DeletesGroup) DeleteList(bucket infra.Bucket, listIDsChan chan ListResult) {
+func (group *DeletesGroup) DeletePagedIDs(bucket infra.Bucket, listIDsChan chan ListResult) {
 	group.wg.Go(func() {
 		for listResult := range listIDsChan {
 			slog.InfoContext(group.context, "deleting listed ids", "bucket", bucket, "listResult", listResult)
 
 			var deleteResult DeleteResult
-
 			if listResult.Err != nil {
 				deleteResult = DeleteResult{Bucket: listResult.Bucket, Prefix: listResult.Prefix, Err: listResult.Err}
 			} else {
@@ -424,7 +423,7 @@ func (group *DeletesGroup) DeleteList(bucket infra.Bucket, listIDsChan chan List
 	})
 }
 
-func (group *DeletesGroup) deleteIDs(bucket infra.Bucket, keys []string) {
+func (group *DeletesGroup) DeleteIDs(bucket infra.Bucket, keys []string) {
 	group.wg.Go(func() {
 		deleteResult := DeleteObjects(group.context, bucket, keys)
 		group.AddResult(deleteResult)
@@ -434,9 +433,9 @@ func (group *DeletesGroup) deleteIDs(bucket infra.Bucket, keys []string) {
 func (group *DeletesGroup) Wait() []DeleteResult {
 	group.wg.Wait()
 	if len(group.deleteErrs) == 0 {
-		slog.InfoContext(group.context, "finished delete objects supervisor")
+		slog.InfoContext(group.context, "finished delete objects jobs")
 	} else {
-		slog.ErrorContext(group.context, "finished delete objects supervisor", "errs", group.deleteErrs)
+		slog.ErrorContext(group.context, "finished delete objects jobs", "errs", group.deleteErrs)
 	}
 	return group.deleteErrs
 }
@@ -457,28 +456,29 @@ func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 	deleteGroup := newDeletesGroup(ctx)
 
 	for cnctPrefix := range cnctPrefixes {
-		deleteIDsChan := ListObjectsByPrefix(ctx, ctx.S3Client.CnctBucket, cnctPrefix)
-		deleteGroup.DeleteList(ctx.S3Client.CnctBucket, deleteIDsChan)
+		listIDsChan := ListObjectsByPrefix(ctx, ctx.S3Client.CnctBucket, cnctPrefix)
+		deleteGroup.DeletePagedIDs(ctx.S3Client.CnctBucket, listIDsChan)
 	}
 
 	// in addition to deleting each cnct by prefix, we need to parse the acctID and create an acctPrefix to delete txns and holdings.
-	listAcctsGroup := newListAcctsGroup(ctx, getAcctKeyPrefix)
+	listAcctsGroup := newListPrefixesGroup(ctx, getAcctKeyPrefix)
 
 	for cnctPrefix := range cnctPrefixes {
 		listIDsChan := ListObjectsByPrefix(ctx, ctx.S3Client.AcctBucket, cnctPrefix)
-		deleteIDsChan := listAcctsGroup.InterceptListedPrefixes(listIDsChan)
-		deleteGroup.DeleteList(ctx.S3Client.AcctBucket, deleteIDsChan)
+		deleteIDsChan := listAcctsGroup.CollectListedPrefixes(listIDsChan)
+		deleteGroup.DeletePagedIDs(ctx.S3Client.AcctBucket, deleteIDsChan)
 	}
 
-	acctsPrefixTable := listAcctsGroup.Wait()
+	acctPrefixes := listAcctsGroup.Wait()
 
-	for acctPrefix := range acctsPrefixTable {
-		for _, bucket := range []infra.Bucket{
-			ctx.S3Client.HoldBucket,
-			ctx.S3Client.TxnBucket,
-		} {
-			deleteIDsChan := ListObjectsByPrefix(ctx, bucket, acctPrefix)
-			deleteGroup.DeleteList(bucket, deleteIDsChan)
+	acctChildBuckets := []infra.Bucket{
+		ctx.S3Client.HoldBucket,
+		ctx.S3Client.TxnBucket,
+	}
+	for acctPrefix := range acctPrefixes {
+		for _, bucket := range acctChildBuckets {
+			listIDsChan := ListObjectsByPrefix(ctx, bucket, acctPrefix)
+			deleteGroup.DeletePagedIDs(bucket, listIDsChan)
 		}
 	}
 
@@ -512,16 +512,18 @@ func DeleteAccts(ctx Context, keys []AcctKey) []DeleteResult {
 
 	deleteGroup := newDeletesGroup(ctx)
 
+	acctChildBuckets := []infra.Bucket{
+		ctx.S3Client.HoldBucket,
+		ctx.S3Client.TxnBucket,
+	}
 	for acctMemPrefix := range acctMembPrefixes {
-		for _, bucket := range []infra.Bucket{
-			ctx.S3Client.HoldBucket,
-			ctx.S3Client.TxnBucket,
-		} {
-			deleteGroup.DeleteList(bucket, ListObjectsByPrefix(ctx, bucket, acctMemPrefix))
+		for _, bucket := range acctChildBuckets {
+			listIDsChan := ListObjectsByPrefix(ctx, bucket, acctMemPrefix)
+			deleteGroup.DeletePagedIDs(bucket, listIDsChan)
 		}
 	}
 	for acctPrefix := range acctPrefixes {
-		deleteGroup.DeleteList(ctx.S3Client.AcctBucket, ListObjectsByPrefix(ctx, ctx.S3Client.AcctBucket, acctPrefix))
+		deleteGroup.DeletePagedIDs(ctx.S3Client.AcctBucket, ListObjectsByPrefix(ctx, ctx.S3Client.AcctBucket, acctPrefix))
 	}
 
 	return deleteGroup.Wait()
@@ -545,7 +547,7 @@ func DeletePrefixes(ctx Context, prefixes map[Prefix]bool) []DeleteResult {
 
 	deletes := newDeletesGroup(ctx)
 	for prefix := range prefixes {
-		deletes.DeleteList(prefix.Bucket, ListObjectsByPrefix(ctx, prefix.Bucket, prefix.Value))
+		deletes.DeletePagedIDs(prefix.Bucket, ListObjectsByPrefix(ctx, prefix.Bucket, prefix.Value))
 	}
 	return deletes.Wait()
 }

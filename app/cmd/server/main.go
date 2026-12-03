@@ -6,6 +6,7 @@ import (
 	"log"
 	"log/slog"
 	"net/http"
+	"yodleeops/cmd"
 	"yodleeops/infra"
 
 	svc "yodleeops/services"
@@ -39,7 +40,7 @@ func main() {
 	svc.StartConsumers(context.Background(), serverConfig.KafkaBrokers, saramaConfig, state.KafkaConfig, state)
 
 	// produces messages to topics to easily test that producer/consumers are working without an external producer. comment out in prod.
-	//go cmd.ExecuteDemoProducer(serverConfig, saramaConfig)
+	go cmd.ExecuteDemoProducer(serverConfig, saramaConfig)
 
 	go func() {
 		if err := http.ListenAndServe(":6060", nil); err != nil {

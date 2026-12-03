@@ -29,8 +29,13 @@ go.work.sum
 envs
 
 # Generated sources
-app-go/openapi/sources
-app-go/external/yodlee
+app/openapi/sources
+app/external/yodlee
+
+# Clojure
+.clj-kondo
+.lsp
+target
 
 *.ps1
 
