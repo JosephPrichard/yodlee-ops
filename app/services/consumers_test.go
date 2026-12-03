@@ -35,12 +35,38 @@ var (
 	StaticTimestampStr = StaticTimestamp.Format(time.RFC3339Nano)
 )
 
+var consumerTestBucketMembers = []testutil.BucketMember{
+	// CnctBucket
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-12"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-13"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
+
+	// AcctBucket
+	{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-12"},
+	{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-13"},
+	{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
+	{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
+
+	// HoldBucket
+	{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+	{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+	{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
+	{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
+
+	// TxnBucket
+	{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
+}
+
 // setupConsumersTest sets up a modular (INTEGRATION) test for the consumer
 func setupConsumersTest(t *testing.T) consumersTestContext {
 	kafkaTest := testutil.NewKafkaTest(t, testutil.TestKafkaConfig.Topics()) // Virtualized Kafka
 
 	mockProducer := saramaMocks.NewAsyncProducer(t, testutil.TestSaramaConfig) // Mock Kafka Producer
-	s3Client := testutil.NewVirtualS3Client(t)                                 // Virtualized S3
+	s3Client := testutil.NewVirtualS3Client(t, consumerTestBucketMembers)      // Virtualized S3
 
 	return consumersTestContext{kafkaTest: kafkaTest, s3Client: s3Client, mockProducer: mockProducer}
 }

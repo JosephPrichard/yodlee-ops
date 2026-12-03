@@ -16,9 +16,35 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+var retrievalTestBucketMembers = []testutil.BucketMember{
+	// CnctBucket
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-12"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-13"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
+
+	// AcctBucket
+	{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-12"},
+	{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-13"},
+	{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
+	{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
+
+	// HoldBucket
+	{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+	{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+	{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
+	{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
+
+	// TxnBucket
+	{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
+}
+
 // setupRetrievalTest sets up a modular (INTEGRATION) test for S3 RETRIEVAL logic
 func setupRetrievalTest(t *testing.T) *State {
-	s3Client := testutil.NewVirtualS3Client(t) // Virtualized S3
+	s3Client := testutil.NewVirtualS3Client(t, retrievalTestBucketMembers) // Virtualized S3
 
 	state := &State{S3Client: s3Client}
 	state.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
@@ -43,7 +69,7 @@ func TestGetListFiMetadataByProfileIDs(t *testing.T) {
 		{
 			name:    "selecting without cursor",
 			queries: []ListFiMetadataQuery{{ProfileID: "p1/1/10"}},
-			bucket:  state.S3Client.AcctBucket,
+			bucket:  infra.LocalAcctBucket,
 			wantOpsGeneric: []OpsFiMetadata{
 				{
 					Key:               "p1/1/10/100/2025-06-12",
@@ -58,7 +84,7 @@ func TestGetListFiMetadataByProfileIDs(t *testing.T) {
 		{
 			name:    "selecting without cursor",
 			queries: []ListFiMetadataQuery{{ProfileID: "p1"}, {ProfileID: "p2"}},
-			bucket:  state.S3Client.AcctBucket,
+			bucket:  infra.LocalAcctBucket,
 			wantOpsGeneric: []OpsFiMetadata{
 				{
 					Key:               "p2/1/20/200/2025-06-14",
@@ -90,10 +116,7 @@ func TestGetListFiMetadataByProfileIDs(t *testing.T) {
 }
 
 func TestListFiMetadataByProfileIDs_Pagination(t *testing.T) {
-	s3Client := testutil.NewVirtualS3Client(t)
-
-	state := &State{S3Client: s3Client}
-	state.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
+	state := setupRetrievalTest(t)
 
 	ctx := Context{Context: t.Context(), State: state}
 
@@ -105,7 +128,7 @@ func TestListFiMetadataByProfileIDs_Pagination(t *testing.T) {
 	for range MaxPages {
 		queries := []ListFiMetadataQuery{{ProfileID: "p1", ContinuationToken: cursor[0]}, {ProfileID: "p2", ContinuationToken: cursor[1]}}
 
-		result, err := ListFiMetadataByProfileIDs(ctx, s3Client.AcctBucket, queries)
+		result, err := ListFiMetadataByProfileIDs(ctx, infra.LocalAcctBucket, queries)
 		require.NoError(t, err)
 
 		results = append(results, result)
@@ -167,21 +190,18 @@ func TestGetFiObject(t *testing.T) {
 		},
 	}
 
-	s3Client := testutil.NewVirtualS3Client(t)
-
-	state := &State{S3Client: s3Client}
-	state.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
+	state := setupRetrievalTest(t)
 
 	ctx := Context{Context: t.Context(), State: state}
 
-	_, err := s3Client.PutObject(t.Context(), &s3.PutObjectInput{
-		Bucket: s3Client.TxnBucket.StringPtr(),
+	_, err := state.S3Client.PutObject(t.Context(), &s3.PutObjectInput{
+		Bucket: aws.String(infra.LocalTxnBucket),
 		Key:    aws.String(testKey),
 		Body:   bytes.NewReader(MustEncodeJson(t, testBody)),
 	})
 	require.NoError(t, err)
 
-	object, err := GetFiObject(ctx, state.S3Client.TxnBucket, testKey)
+	object, err := GetFiObject(ctx, infra.LocalTxnBucket, testKey)
 	require.NoError(t, err)
 
 	wantOpsFiGeneric := OpsFiGeneric{

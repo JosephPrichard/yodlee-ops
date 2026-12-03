@@ -342,6 +342,8 @@ func PutObjects[Input any](ctx Context, bucket infra.Bucket, inputObjects []PutI
 	}
 }
 
+// ListPrefixesGroup is a block of state to control the goroutines executing concurrent list jobs
+// it stores all incoming prefix keys (protected with a lock) and a wait group for coordinating job completion
 type ListPrefixesGroup struct {
 	wg        sync.WaitGroup
 	context   Context
@@ -354,6 +356,7 @@ func newListPrefixesGroup(ctx Context, mapKey func(string) (string, error)) List
 	return ListPrefixesGroup{context: ctx, prefixMap: make(map[string]bool), mapKey: mapKey}
 }
 
+// CollectListedPrefixes will stream an incoming listIDsChan into the prefix table and out into a duplicate channel
 func (group *ListPrefixesGroup) CollectListedPrefixes(listIDsChan chan ListResult) chan ListResult {
 	pipeIDsChan := make(chan ListResult)
 	group.wg.Go(func() {
@@ -363,7 +366,7 @@ func (group *ListPrefixesGroup) CollectListedPrefixes(listIDsChan chan ListResul
 			for _, key := range listResult.Keys {
 				mappedKey, err := group.mapKey(key)
 				if err != nil {
-					slog.ErrorContext(group.context, "failed to map listIDs key", "inputKey", key, "err", err)
+					slog.ErrorContext(group.context, "failed to map listed key", "inputKey", key, "err", err)
 					continue
 				}
 
@@ -385,7 +388,7 @@ func (group *ListPrefixesGroup) Wait() map[string]bool {
 }
 
 // DeletesGroup is a block of state to control the goroutines executing concurrent delete jobs
-// it stores errors any deletes run into (protected with a lock) and a wait group for coordinating job execution
+// it stores errors any deletes run into (protected with a lock) and a wait group for coordinating job completion
 type DeletesGroup struct {
 	wg         sync.WaitGroup
 	context    Context
@@ -440,8 +443,7 @@ func (group *DeletesGroup) Wait() []DeleteResult {
 	return group.deleteErrs
 }
 
-// DeleteCncts deletes all records with the following account keys from all parts of s3.
-// blocks until all goroutines are complete, while logs any failed delete calls.
+// DeleteCncts deletes all records with the following cnct keys from all S3 buckets and blocks until complete
 func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 	if len(keys) == 0 {
 		return nil
@@ -460,7 +462,7 @@ func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 		deleteGroup.DeletePagedIDs(ctx.S3Client.CnctBucket, listIDsChan)
 	}
 
-	// in addition to deleting each cnct by prefix, we need to parse the acctID and create an acctPrefix to delete txns and holdings.
+	// NOTE: in addition to deleting each cnct by prefix, we need to parse the acctID and create an acctPrefix to delete txns and holdings.
 	listAcctsGroup := newListPrefixesGroup(ctx, getAcctKeyPrefix)
 
 	for cnctPrefix := range cnctPrefixes {
@@ -493,8 +495,7 @@ func getAcctKeyPrefix(key string) (string, error) {
 	return acctKey.ChildPrefixString(), nil
 }
 
-// DeleteAccts deletes all records with the following cnct keys from all parts s3.
-// blocks until all goroutines are complete, while logs any failed delete calls.
+// DeleteAccts deletes all records with the following acct keys from all S3 buckets and blocks until complete
 func DeleteAccts(ctx Context, keys []AcctKey) []DeleteResult {
 	if len(keys) == 0 {
 		return nil
@@ -563,7 +564,7 @@ type ListResult struct {
 const ListObjectsBufSize = 6
 
 // ListObjectsByPrefix lists all object keys for a certain prefix in a Bucket and streams each page of data through a channel as they come.
-// aws s3 API does not support multiple buckets/prefixes per call, so each Bucket prefix needs its own api call.
+// AWS S3 API does not support multiple buckets/prefixes per call, so each bucket prefix needs its own api call.
 func ListObjectsByPrefix(ctx Context, bucket infra.Bucket, prefix string) chan ListResult {
 	resultsChan := make(chan ListResult, ListObjectsBufSize)
 

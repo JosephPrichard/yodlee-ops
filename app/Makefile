@@ -9,7 +9,7 @@ install:
 	go install github.com/go-swagger/go-swagger/cmd/swagger@v0.36.8
 
 tests:
-	go test -race ./... -timeout=60s -v
+	go test -race -cpu=1,8 ./... -timeout=60s -v
 
 clean:
 	rm -rf ./openapi/sources

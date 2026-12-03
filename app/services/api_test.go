@@ -73,8 +73,34 @@ var opsGenericsCmpOpts = []cmp.Option{
 	cmpopts.IgnoreFields(openapi.ListFiMetadataResponse{}, "Cursor"),
 }
 
+var apiTestBucketMembers = []testutil.BucketMember{
+	// CnctBucket
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-12"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-13"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
+
+	// AcctBucket
+	{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-12"},
+	{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-13"},
+	{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
+	{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
+
+	// HoldBucket
+	{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+	{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+	{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
+	{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
+
+	// TxnBucket
+	{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
+}
+
 func TestHandleListFiMessages(t *testing.T) {
-	s3Client := testutil.NewVirtualS3Client(t)
+	s3Client := testutil.NewVirtualS3Client(t, apiTestBucketMembers)
 	badS3Client := fakes.NewBadS3Client(s3Client, fakes.BadS3Config{
 		FailListPrefix: map[infra.Bucket]string{
 			s3Client.AcctBucket: "p1/1/10",
@@ -187,7 +213,7 @@ func TestHandleListFiMessages(t *testing.T) {
 }
 
 func TestHandleListFiMessages_Pagination(t *testing.T) {
-	s3Client := testutil.NewVirtualS3Client(t)
+	s3Client := testutil.NewVirtualS3Client(t, apiTestBucketMembers)
 
 	state := &State{S3Client: s3Client}
 	state.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
@@ -271,7 +297,7 @@ func TestHandleGetFiObject(t *testing.T) {
 	testKey := "p1/1/100/3000/2025-06-12T00:14:37Z"
 	testBody := `{"profileId": "p1", "timestamp": "2025-06-12T00:15:00Z", "originTopic": "txn-responses", "data": {"key": "value" }}`
 
-	s3Client := testutil.NewVirtualS3Client(t)
+	s3Client := testutil.NewVirtualS3Client(t, apiTestBucketMembers)
 	badS3Client := fakes.NewBadS3Client(s3Client, fakes.BadS3Config{
 		FailGetKey: testKey,
 	})

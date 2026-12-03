@@ -2,6 +2,8 @@ package svc
 
 import (
 	"context"
+	"fmt"
+	"math/rand"
 	"testing"
 	"time"
 	"yodleeops/external/yodlee"
@@ -19,9 +21,45 @@ import (
 
 var fiMessageOpts = []cmp.Option{cmpopts.IgnoreFields(OpsFiMessage{}, "Timestamp")}
 
+var ingestionTestBucketMembers = []testutil.BucketMember{
+	// CnctBucket
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-12"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-13"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+	{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
+
+	// AcctBucket
+	{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-12"},
+	{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-13"},
+	{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/200/2025-06-14"},
+	{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/300/2025-06-14"},
+	{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
+	{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
+
+	// HoldBucket
+	{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+	{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+	{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/1000/2025-06-14"},
+	{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/2000/2025-06-14"},
+	{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
+	{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
+
+	// TxnBucket
+	{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/1000/2025-06-13T02:48:09Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/2000/2025-06-14T07:06:18Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
+	{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
+}
+
 // setupIngestionTest sets up a modular (INTEGRATION) test for S3 INSERTION logic
 func setupIngestionTest(t *testing.T, opts ...func(*State)) *State {
-	s3Client := testutil.NewVirtualS3Client(t) // Virtualized S3
+	return setupIngestionTestSeeded(t, ingestionTestBucketMembers, opts...)
+}
+
+func setupIngestionTestSeeded(t *testing.T, preconditions []testutil.BucketMember, opts ...func(*State)) *State {
+	s3Client := testutil.NewVirtualS3Client(t, preconditions) // Virtualized S3
 
 	state := &State{S3Client: s3Client, KafkaConfig: testutil.TestKafkaConfig, GetTime: time.Now}
 	state.S3Client.PaginationLen = aws.Int32(1) // testing ListObjectsV2 pagination.
@@ -76,6 +114,10 @@ func TestIngestCnctResponses(t *testing.T) {
 	}
 	testutil.AssertObjects(t, &state.S3Client, wantObjects, fiMessageOpts...)
 }
+
+//func TestIngestCnctResponses(t *testing.T) {
+//
+//}
 
 func TestIngestAcctResponses(t *testing.T) {
 	ctx := context.WithValue(t.Context(), "trace", t.Name())
@@ -228,6 +270,10 @@ func TestIngestCnctRefreshes(t *testing.T) {
 			ID:        10,
 		},
 		{
+			IsDeleted: new(true),
+			ID:        20,
+		},
+		{
 			ID:          99,
 			LastUpdated: "2025-06-13",
 			RequestID:   "REQUEST",
@@ -251,31 +297,74 @@ func TestIngestCnctRefreshes(t *testing.T) {
 	// removed keys are commented.
 	wantKeys := []testutil.WantKey{
 		// CnctBucket
-		//{Bucket: testutil.CnctBucket, Key: "p1/1/10/2025-06-12"},
-		//{Bucket: testutil.CnctBucket, Key: "p1/1/10/2025-06-13"},
-		{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
+		//{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-12"},
+		//{Bucket: infra.LocalCnctBucket, Key: "p1/1/10/2025-06-13"},
+		//{Bucket: infra.LocalCnctBucket, Key: "p1/1/20/2025-06-14"},
 		{Bucket: infra.LocalCnctBucket, Key: "p1/1/30/2025-06-15"},
 		{Bucket: infra.LocalCnctBucket, Key: "p1/1/99/2025-06-13"},
 
 		// AcctBucket
-		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
-		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		//{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-12"},
+		//{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		//{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/200/2025-06-14"},
+		//{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/300/2025-06-14"},
 		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
 		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
 
 		// HoldBucket
-		//{Bucket: testutil.HoldBucket, Key: "p1/1/100/1000/2025-06-12"},
-		//{Bucket: testutil.HoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		//{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
+		//{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		//{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/1000/2025-06-14"},
+		//{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/2000/2025-06-14"},
 		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
 		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
 
 		// TxnBucket
-		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
-		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		//{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
+		//{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		//{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/1000/2025-06-13T02:48:09Z"},
+		//{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/2000/2025-06-14T07:06:18Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
 	}
 	assert.ElementsMatch(t, wantKeys, testutil.GetAllKeys(t, state.S3Client))
+}
+
+func TestIngestCnctRefreshes_ConcurrentDeletes(t *testing.T) {
+	const cnctsCount = 25
+	const acctsPerCnct = 4
+
+	var preconditions []testutil.BucketMember
+	var cncts []*yodlee.DataExtractsProviderAccount
+
+	for range cnctsCount {
+		cnctID := rand.Uint32()
+		cnctPrefix := fmt.Sprintf("p1/1/%d", cnctID)
+		cnctKey := fmt.Sprintf("%s/2025-01-01", cnctPrefix)
+
+		preconditions = append(preconditions, testutil.BucketMember{Bucket: infra.LocalCnctBucket, Key: cnctKey})
+
+		for range acctsPerCnct {
+			acctID := rand.Uint32()
+			acctPrefix := fmt.Sprintf("%s/%d", cnctPrefix, acctID)
+			acctKey := fmt.Sprintf("%s/2025-01-01", acctPrefix)
+
+			preconditions = append(preconditions, testutil.BucketMember{Bucket: infra.LocalAcctBucket, Key: acctKey})
+		}
+
+		cncts = append(cncts, &yodlee.DataExtractsProviderAccount{
+			IsDeleted: new(true),
+			ID:        int64(cnctID),
+		})
+	}
+
+	ctx := context.WithValue(t.Context(), "trace", t.Name())
+
+	state := setupIngestionTestSeeded(t, preconditions)
+	stateCtx := Context{Context: ctx, State: state}
+
+	result := IngestCnctRefreshes(stateCtx, "p1", cncts)
+	require.Empty(t, result.DeleteErrors)
 }
 
 func TestIngestAcctRefreshes(t *testing.T) {
@@ -324,6 +413,8 @@ func TestIngestAcctRefreshes(t *testing.T) {
 		// AcctBucket
 		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
 		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/200/2025-06-14"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/300/2025-06-14"},
 		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
 		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
 		{Bucket: infra.LocalAcctBucket, Key: "p1/1/99/999/2025-06-13"},
@@ -331,16 +422,57 @@ func TestIngestAcctRefreshes(t *testing.T) {
 		// HoldBucket
 		//{Bucket: testutil.HoldBucket, Key: "p1/1/100/1000/2025-06-12"},
 		//{Bucket: testutil.HoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/1000/2025-06-14"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/2000/2025-06-14"},
 		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
 		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
 
 		// TxnBucket
 		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
 		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/1000/2025-06-13T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/2000/2025-06-14T07:06:18Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
 	}
 	assert.ElementsMatch(t, wantKeys, testutil.GetAllKeys(t, state.S3Client))
+}
+
+func TestIngestAcctRefreshes_ConcurrentDeletes(t *testing.T) {
+	const acctsCount = 25
+	const childPerCnct = 4
+
+	var preconditions []testutil.BucketMember
+	var accts []*yodlee.DataExtractsAccount
+
+	for range acctsCount {
+		acctID := rand.Uint32()
+		acctPrefix := fmt.Sprintf("p1/1/1/%d", acctID)
+		acctKey := fmt.Sprintf("%s/2025-01-01", acctPrefix)
+
+		preconditions = append(preconditions, testutil.BucketMember{Bucket: infra.LocalAcctBucket, Key: acctKey})
+
+		for range childPerCnct {
+			childID := rand.Uint32()
+			childKey := fmt.Sprintf("%s/%d/2025-01-01", acctPrefix, childID)
+
+			preconditions = append(preconditions, testutil.BucketMember{Bucket: infra.LocalTxnBucket, Key: childKey})
+			preconditions = append(preconditions, testutil.BucketMember{Bucket: infra.LocalHoldBucket, Key: childKey})
+		}
+
+		accts = append(accts, &yodlee.DataExtractsAccount{
+			IsDeleted: new(true),
+			ID:        int64(acctID),
+		})
+	}
+
+	ctx := context.WithValue(t.Context(), "trace", t.Name())
+
+	state := setupIngestionTestSeeded(t, preconditions)
+	stateCtx := Context{Context: ctx, State: state}
+
+	result := IngestAcctsRefreshes(stateCtx, "p1", accts)
+	require.Empty(t, result.DeleteErrors)
 }
 
 func TestIngestTxnRefreshes(t *testing.T) {
@@ -389,18 +521,24 @@ func TestIngestTxnRefreshes(t *testing.T) {
 		// AcctBucket
 		{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-12"},
 		{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/200/2025-06-14"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/300/2025-06-14"},
 		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
 		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
 
 		// HoldBucket
 		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
 		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/1000/2025-06-14"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/2000/2025-06-14"},
 		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
 		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
 
 		// TxnBucket
 		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
 		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/1000/2025-06-13T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/2000/2025-06-14T07:06:18Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p1/1/999/9999/2025-06-13T07:06:18Z"},
@@ -455,12 +593,16 @@ func TestIngestHoldRefreshes(t *testing.T) {
 		// AcctBucket
 		{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-12"},
 		{Bucket: infra.LocalAcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/200/2025-06-14"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/300/2025-06-14"},
 		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
 		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
 
 		// HoldBucket
 		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
 		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/1000/2025-06-14"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/2000/2025-06-14"},
 		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
 		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
 		{Bucket: infra.LocalHoldBucket, Key: "p1/1/999/9999/2025-06-13"},
@@ -468,6 +610,8 @@ func TestIngestHoldRefreshes(t *testing.T) {
 		// TxnBucket
 		{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/1000/2025-06-13T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/2000/2025-06-14T07:06:18Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
 	}
@@ -505,18 +649,24 @@ func TestIngestDeleteRetries(t *testing.T) {
 		// AcctBucket
 		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-12"},
 		//{Bucket: testutil.AcctBucket, Key: "p1/1/10/100/2025-06-13"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/200/2025-06-14"},
+		{Bucket: infra.LocalAcctBucket, Key: "p1/1/20/300/2025-06-14"},
 		{Bucket: infra.LocalAcctBucket, Key: "p2/1/20/200/2025-06-14"},
 		{Bucket: infra.LocalAcctBucket, Key: "p2/1/30/400/2025-06-15"},
 
 		// HoldBucket
 		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-12"},
 		{Bucket: infra.LocalHoldBucket, Key: "p1/1/100/1000/2025-06-13"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/1000/2025-06-14"},
+		{Bucket: infra.LocalHoldBucket, Key: "p1/1/200/2000/2025-06-14"},
 		{Bucket: infra.LocalHoldBucket, Key: "p2/1/100/1000/2025-06-14"},
 		{Bucket: infra.LocalHoldBucket, Key: "p2/1/200/2000/2025-06-15"},
 
 		// TxnBucket
 		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T00:14:37Z"},
 		//{Bucket: testutil.TxnBucket, Key: "p1/1/100/3000/2025-06-12T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/1000/2025-06-13T02:48:09Z"},
+		{Bucket: infra.LocalTxnBucket, Key: "p1/1/200/2000/2025-06-14T07:06:18Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p2/1/100/3000/2025-06-13T02:48:09Z"},
 		{Bucket: infra.LocalTxnBucket, Key: "p2/1/200/2000/2025-06-14T07:06:18Z"},
 	}

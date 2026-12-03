@@ -20,7 +20,7 @@ var DefaultConfig = infra.Config{
 	KafkaBrokers:     KafkaContBrokers,
 }
 
-func NewVirtualS3Client(t *testing.T) infra.S3Client {
+func NewVirtualS3Client(t *testing.T, preconditions []BucketMember) infra.S3Client {
 	config := DefaultConfig
 
 	s3Sdk := infra.NewS3SDK(config)
@@ -39,7 +39,7 @@ func NewVirtualS3Client(t *testing.T) infra.S3Client {
 		}
 	}
 
-	SeedS3Buckets(t, s3Sdk, s3Client.BucketsConfig)
+	SeedS3Buckets(t, s3Sdk, preconditions)
 	return s3Client
 }
 
