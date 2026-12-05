@@ -27,7 +27,7 @@ type Consumer interface {
 	GroupID() string
 }
 
-func MakeConsumerList(state *State, config infra.KafkaConfig) []Consumer {
+func NewConsumers(state *State, config infra.KafkaConfig) []Consumer {
 	return []Consumer{
 		// fi message topics have a statically computed group id because only one node receives messages
 		&ConsumerHandler[[]*yodlee.DataExtractsProviderAccount]{
@@ -95,7 +95,7 @@ func MakeConsumerList(state *State, config infra.KafkaConfig) []Consumer {
 }
 
 func StartConsumers(ctx context.Context, kafkaBrokers []string, saramaConfig *sarama.Config, consumerConfig infra.KafkaConfig, state *State) {
-	consumers := MakeConsumerList(state, consumerConfig)
+	consumers := NewConsumers(state, consumerConfig)
 
 	for _, consumer := range consumers {
 		go consumerLoop(ctx, kafkaBrokers, saramaConfig, consumer)
@@ -108,7 +108,7 @@ func StartConsumers(ctx context.Context, kafkaBrokers []string, saramaConfig *sa
 			sb.WriteRune(' ')
 		}
 	}
-	slog.Info("starting: started consumers", "consumers", sb.String())
+	slog.Info("started consumers", "consumers", sb.String())
 }
 
 func consumerLoop(ctx context.Context, kafkaBrokers []string, config *sarama.Config, consumer Consumer) {

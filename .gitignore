@@ -29,8 +29,8 @@ go.work.sum
 envs
 
 # Generated sources
-app/openapi/sources
-app/external/yodlee
+app-go/openapi/sources
+app-go/external/yodlee
 
 # Clojure
 .clj-kondo

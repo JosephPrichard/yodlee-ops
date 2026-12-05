@@ -2,6 +2,7 @@ package svc
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -342,51 +343,6 @@ func PutObjects[Input any](ctx Context, bucket infra.Bucket, inputObjects []PutI
 	}
 }
 
-// ListPrefixesGroup is a block of state to control the goroutines executing concurrent list jobs
-// it stores all incoming prefix keys (protected with a lock) and a wait group for coordinating job completion
-type ListPrefixesGroup struct {
-	wg        sync.WaitGroup
-	context   Context
-	lock      sync.Mutex
-	prefixMap map[string]bool
-	mapKey    func(string) (string, error)
-}
-
-func newListPrefixesGroup(ctx Context, mapKey func(string) (string, error)) ListPrefixesGroup {
-	return ListPrefixesGroup{context: ctx, prefixMap: make(map[string]bool), mapKey: mapKey}
-}
-
-// CollectListedPrefixes will stream an incoming listIDsChan into the prefix table and out into a duplicate channel
-func (group *ListPrefixesGroup) CollectListedPrefixes(listIDsChan chan ListResult) chan ListResult {
-	pipeIDsChan := make(chan ListResult)
-	group.wg.Go(func() {
-		defer close(pipeIDsChan) // nothing more to pipe once there is nothing more to receive.
-
-		for listResult := range listIDsChan {
-			for _, key := range listResult.Keys {
-				mappedKey, err := group.mapKey(key)
-				if err != nil {
-					slog.ErrorContext(group.context, "failed to map listed key", "inputKey", key, "err", err)
-					continue
-				}
-
-				group.lock.Lock()
-				group.prefixMap[mappedKey] = true
-				group.lock.Unlock()
-			}
-			// always pipeline regardless of the list acct is an error or not. (we handle errors later)
-			pipeIDsChan <- listResult
-		}
-	})
-	return pipeIDsChan
-}
-
-func (group *ListPrefixesGroup) Wait() map[string]bool {
-	group.wg.Wait()
-	slog.InfoContext(group.context, "finished list prefixes jobs", "prefixTable", group.prefixMap)
-	return group.prefixMap
-}
-
 // DeletesGroup is a block of state to control the goroutines executing concurrent delete jobs
 // it stores errors any deletes run into (protected with a lock) and a wait group for coordinating job completion
 type DeletesGroup struct {
@@ -443,6 +399,35 @@ func (group *DeletesGroup) Wait() []DeleteResult {
 	return group.deleteErrs
 }
 
+// CollectListedIDs will stream an incoming listIDsChan into a duplicate channel and another that collects the results into a single array
+func CollectListedIDs(ctx context.Context, listIDsChan chan ListResult, mapKey func(string) (string, error)) (chan ListResult, chan []string) {
+	pipeIDsChan := make(chan ListResult)
+	collectIDsChan := make(chan []string, 1)
+
+	go func() {
+		defer close(pipeIDsChan) // shutdown pipe once there is nothing more to receive.
+
+		idsList := make([]string, 0)
+
+		for listResult := range listIDsChan {
+			for _, key := range listResult.Keys {
+				mappedKey, err := mapKey(key)
+				if err != nil {
+					slog.ErrorContext(ctx, "failed to map listed key", "inputKey", key, "err", err)
+					continue
+				}
+				idsList = append(idsList, mappedKey)
+			}
+			// always pipeline regardless of the list acct is an error or not. (we handle errors later)
+			pipeIDsChan <- listResult
+		}
+
+		collectIDsChan <- idsList
+	}()
+
+	return pipeIDsChan, collectIDsChan
+}
+
 // DeleteCncts deletes all records with the following cnct keys from all S3 buckets and blocks until complete
 func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 	if len(keys) == 0 {
@@ -458,29 +443,34 @@ func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 	deleteGroup := newDeletesGroup(ctx)
 
 	for cnctPrefix := range cnctPrefixes {
-		listIDsChan := ListObjectsByPrefix(ctx, ctx.S3Client.CnctBucket, cnctPrefix)
-		deleteGroup.DeletePagedIDs(ctx.S3Client.CnctBucket, listIDsChan)
+		deleteGroup.DeletePagedIDs(ctx.S3Client.CnctBucket, ListObjectsByPrefix(ctx, ctx.S3Client.CnctBucket, cnctPrefix))
 	}
 
-	// NOTE: in addition to deleting each cnct by prefix, we need to parse the acctID and create an acctPrefix to delete txns and holdings.
-	listAcctsGroup := newListPrefixesGroup(ctx, getAcctKeyPrefix)
+	// NOTE: in addition to deleting each cnct by prefix, we need to parse the acctID and create an acctPrefixMap to delete txns and holdings
+	var acctPrefixesChans []chan []string
 
 	for cnctPrefix := range cnctPrefixes {
 		listIDsChan := ListObjectsByPrefix(ctx, ctx.S3Client.AcctBucket, cnctPrefix)
-		deleteIDsChan := listAcctsGroup.CollectListedPrefixes(listIDsChan)
+		deleteIDsChan, acctPrefixesChan := CollectListedIDs(ctx.Context, listIDsChan, getAcctKeyPrefix)
 		deleteGroup.DeletePagedIDs(ctx.S3Client.AcctBucket, deleteIDsChan)
+		acctPrefixesChans = append(acctPrefixesChans, acctPrefixesChan)
 	}
 
-	acctPrefixes := listAcctsGroup.Wait()
+	acctPrefixMap := make(map[string]bool)
+	for _, acctIDsChan := range acctPrefixesChans {
+		acctIDs := <-acctIDsChan
+		for _, acctID := range acctIDs {
+			acctPrefixMap[acctID] = true
+		}
+	}
 
 	acctChildBuckets := []infra.Bucket{
 		ctx.S3Client.HoldBucket,
 		ctx.S3Client.TxnBucket,
 	}
-	for acctPrefix := range acctPrefixes {
+	for acctPrefix := range acctPrefixMap {
 		for _, bucket := range acctChildBuckets {
-			listIDsChan := ListObjectsByPrefix(ctx, bucket, acctPrefix)
-			deleteGroup.DeletePagedIDs(bucket, listIDsChan)
+			deleteGroup.DeletePagedIDs(bucket, ListObjectsByPrefix(ctx, bucket, acctPrefix))
 		}
 	}
 
@@ -519,8 +509,7 @@ func DeleteAccts(ctx Context, keys []AcctKey) []DeleteResult {
 	}
 	for acctMemPrefix := range acctMembPrefixes {
 		for _, bucket := range acctChildBuckets {
-			listIDsChan := ListObjectsByPrefix(ctx, bucket, acctMemPrefix)
-			deleteGroup.DeletePagedIDs(bucket, listIDsChan)
+			deleteGroup.DeletePagedIDs(bucket, ListObjectsByPrefix(ctx, bucket, acctMemPrefix))
 		}
 	}
 	for acctPrefix := range acctPrefixes {

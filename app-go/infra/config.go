@@ -12,10 +12,11 @@ const (
 )
 
 type Config struct {
-	AwsEndpoint      string
-	AwsDefaultRegion string
-	ActiveProfile    string
-	KafkaBrokers     []string
+	AwsEndpoint        string
+	AwsDefaultRegion   string
+	ActiveProfile      string
+	KafkaBrokers       []string
+	EnableTestProducer bool
 }
 
 func NewConfig() Config {
@@ -35,9 +36,10 @@ func NewConfig() Config {
 	activeProfile = strings.ToUpper(activeProfile)
 
 	return Config{
-		AwsEndpoint:      envMap["AWS_ENDPOINT"],
-		AwsDefaultRegion: envMap["AWS_DEFAULT_REGION"],
-		KafkaBrokers:     strings.Split(envMap["KAFKA_BROKERS"], ","),
-		ActiveProfile:    activeProfile,
+		AwsEndpoint:        envMap["AWS_ENDPOINT"],
+		AwsDefaultRegion:   envMap["AWS_DEFAULT_REGION"],
+		KafkaBrokers:       strings.Split(envMap["KAFKA_BROKERS"], ","),
+		ActiveProfile:      activeProfile,
+		EnableTestProducer: strings.ToUpper(envMap["ENABLE_TEST_PRODUCER"]) == "TRUE",
 	}
 }
