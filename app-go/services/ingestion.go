@@ -256,7 +256,7 @@ func IngestTxnRefreshes(ctx Context, profileId string, txns []*yodlee.DataExtrac
 func IngestDeleteRetries(ctx Context, deleteRetries []DeleteRetry) []DeleteResult {
 	slog.InfoContext(ctx, "begin ingest delete retries", "deleteRetries", deleteRetries)
 
-	deletes := newDeletesGroup(ctx)
+	deletes := NewDeletesGroup(ctx)
 
 	prefixes := make(map[Prefix]bool)
 
@@ -346,23 +346,34 @@ func PutObjects[Input any](ctx Context, bucket infra.Bucket, inputObjects []PutI
 // DeletesGroup is a block of state to control the goroutines executing concurrent delete jobs
 // it stores errors any deletes run into (protected with a lock) and a wait group for coordinating job completion
 type DeletesGroup struct {
-	wg         sync.WaitGroup
-	context    Context
-	lock       sync.Mutex
-	deleteErrs []DeleteResult
+	wg      sync.WaitGroup
+	context Context
+
+	inputChan  chan DeleteResult
+	outputChan chan []DeleteResult
 }
 
-func newDeletesGroup(ctx Context) DeletesGroup {
-	return DeletesGroup{context: ctx}
+func NewDeletesGroup(ctx Context) *DeletesGroup {
+	group := &DeletesGroup{context: ctx, inputChan: make(chan DeleteResult), outputChan: make(chan []DeleteResult, 1)}
+	go func() {
+		deleteResults := make([]DeleteResult, 0)
+
+		defer func() {
+			group.outputChan <- deleteResults
+		}()
+
+		for deleteResult := range group.inputChan {
+			deleteResults = append(deleteResults, deleteResult)
+		}
+	}()
+	return group
 }
 
-func (group *DeletesGroup) AddResult(deleteResult DeleteResult) {
+func (group *DeletesGroup) add(deleteResult DeleteResult) {
 	if deleteResult.Err == nil {
 		return
 	}
-	group.lock.Lock()
-	group.deleteErrs = append(group.deleteErrs, deleteResult)
-	group.lock.Unlock()
+	group.inputChan <- deleteResult
 }
 
 func (group *DeletesGroup) DeletePagedIDs(bucket infra.Bucket, listIDsChan chan ListResult) {
@@ -377,7 +388,7 @@ func (group *DeletesGroup) DeletePagedIDs(bucket infra.Bucket, listIDsChan chan 
 				deleteResult = DeleteObjects(group.context, bucket, listResult.Keys)
 			}
 
-			group.AddResult(deleteResult)
+			group.add(deleteResult)
 		}
 	})
 }
@@ -385,18 +396,23 @@ func (group *DeletesGroup) DeletePagedIDs(bucket infra.Bucket, listIDsChan chan 
 func (group *DeletesGroup) DeleteIDs(bucket infra.Bucket, keys []string) {
 	group.wg.Go(func() {
 		deleteResult := DeleteObjects(group.context, bucket, keys)
-		group.AddResult(deleteResult)
+		group.add(deleteResult)
 	})
 }
 
 func (group *DeletesGroup) Wait() []DeleteResult {
 	group.wg.Wait()
-	if len(group.deleteErrs) == 0 {
+
+	close(group.inputChan)
+	deleteResults := <-group.outputChan
+
+	if len(deleteResults) == 0 {
 		slog.InfoContext(group.context, "finished delete objects jobs")
 	} else {
-		slog.ErrorContext(group.context, "finished delete objects jobs", "errs", group.deleteErrs)
+		slog.ErrorContext(group.context, "finished delete objects jobs", "results", deleteResults)
 	}
-	return group.deleteErrs
+
+	return deleteResults
 }
 
 // CollectListedIDs will stream an incoming listIDsChan into a duplicate channel and another that collects the results into a single array
@@ -405,9 +421,13 @@ func CollectListedIDs(ctx context.Context, listIDsChan chan ListResult, mapKey f
 	collectIDsChan := make(chan []string, 1)
 
 	go func() {
-		defer close(pipeIDsChan) // shutdown pipe once there is nothing more to receive.
-
 		idsList := make([]string, 0)
+
+		defer func() {
+			// shutdown pipes once there is nothing more to receive.
+			close(pipeIDsChan)
+			collectIDsChan <- idsList
+		}()
 
 		for listResult := range listIDsChan {
 			for _, key := range listResult.Keys {
@@ -421,8 +441,6 @@ func CollectListedIDs(ctx context.Context, listIDsChan chan ListResult, mapKey f
 			// always pipeline regardless of the list acct is an error or not. (we handle errors later)
 			pipeIDsChan <- listResult
 		}
-
-		collectIDsChan <- idsList
 	}()
 
 	return pipeIDsChan, collectIDsChan
@@ -440,7 +458,7 @@ func DeleteCncts(ctx Context, keys []CnctKey) []DeleteResult {
 	}
 	slog.InfoContext(ctx, "deleting cncts", "cnctPrefixes", cnctPrefixes)
 
-	deleteGroup := newDeletesGroup(ctx)
+	deleteGroup := NewDeletesGroup(ctx)
 
 	for cnctPrefix := range cnctPrefixes {
 		deleteGroup.DeletePagedIDs(ctx.S3Client.CnctBucket, ListObjectsByPrefix(ctx, ctx.S3Client.CnctBucket, cnctPrefix))
@@ -501,7 +519,7 @@ func DeleteAccts(ctx Context, keys []AcctKey) []DeleteResult {
 
 	slog.InfoContext(ctx, "deleting accts", "acctMembPrefixes", acctMembPrefixes, "acctPrefixes", acctPrefixes)
 
-	deleteGroup := newDeletesGroup(ctx)
+	deleteGroup := NewDeletesGroup(ctx)
 
 	acctChildBuckets := []infra.Bucket{
 		ctx.S3Client.HoldBucket,
@@ -535,7 +553,7 @@ func DeletePrefixes(ctx Context, prefixes map[Prefix]bool) []DeleteResult {
 	}
 	slog.InfoContext(ctx, "deleting objects by prefixes", "prefixes", prefixes)
 
-	deletes := newDeletesGroup(ctx)
+	deletes := NewDeletesGroup(ctx)
 	for prefix := range prefixes {
 		deletes.DeletePagedIDs(prefix.Bucket, ListObjectsByPrefix(ctx, prefix.Bucket, prefix.Value))
 	}
